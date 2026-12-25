@@ -1,17 +1,10 @@
 "use client";
 // Endereço do contrato LightDeFiMarketplace na BNB Chain (chainId 56).
-//
-// ⚠️ DEPOIS DO DEPLOY (pai/dono): fixar o endereço oficial em
-// PUBLISHED_MARKETPLACE_ADDRESS abaixo (trocar o `null` pelo "0x…") e
-// republicar o site — aí vale pra todo visitante, igual ao contrato do jogo
-// em lib/game-config.ts. Alternativa: NEXT_PUBLIC_MARKETPLACE_ADDRESS no
-// build (tem prioridade sobre a constante).
-//
-// ATÉ LÁ (marketplace ainda não publicado/fixado): o endereço salvo pelo
-// /admin NESTE navegador (localStorage) vale aqui — é o que permite o dono
-// publicar pelo /admin e já usar/testar a vitrine na hora. Assim que a
-// constante/env existir, o localStorage NÃO sobrescreve mais o oficial:
-// ninguém troca o marketplace do site pelo navegador.
+// Publicado pelo dono em 25/12/2026 e FIXADO aqui: vale pra todo visitante,
+// sem depender de localStorage nem de variável de ambiente no build.
+// NEXT_PUBLIC_MARKETPLACE_ADDRESS, se definida no build, tem prioridade
+// (troca oficial de contrato/temporada). O localStorage NÃO sobrescreve
+// o endereço oficial — ninguém troca o marketplace do site pelo navegador.
 import { useCallback, useEffect, useState } from "react";
 import { isAddress, type Address } from "viem";
 
@@ -20,12 +13,9 @@ const CHANGE_EVENT = "lightdefi-marketplace-contract-changed";
 
 export type MarketplaceSource = "local" | "env" | "official" | null;
 
-/**
- * Marketplace oficial publicado na BNB Chain.
- * TODO(pós-deploy): trocar `null` pelo endereço publicado, ex.:
- * "0x…" as Address — e republicar o site.
- */
-export const PUBLISHED_MARKETPLACE_ADDRESS: Address | null = null;
+/** Marketplace oficial publicado na BNB Chain (25/12/2026). */
+export const PUBLISHED_MARKETPLACE_ADDRESS: Address =
+  "0xb7a24ddba9da935910f85375497c157096397b78" as Address;
 
 export interface MarketplaceConfig {
   address: Address | null;
