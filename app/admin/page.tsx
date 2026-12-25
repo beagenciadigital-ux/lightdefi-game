@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { encodeDeployData, formatEther, formatGwei, isAddress, type Address, type Hash } from "viem";
 import { ConnectButton } from "@/components/connect-button";
+import { MarketplaceAdmin } from "@/components/marketplace-admin";
+import { PricesAdmin } from "@/components/prices-admin";
 import { shortAddress } from "@/lib/format";
 import { useGameContractAddress } from "@/lib/game-config";
 import {
@@ -477,6 +479,12 @@ export default function AdminPage() {
           </section>
         )}
       </div>
+
+      {/* marketplace: publicar, taxas, tesouro/conversão */}
+      {config.address && <MarketplaceAdmin gameContract={config.address} />}
+
+      {/* preços dos lotes ancorados em US$ (piso US$ 10) */}
+      {config.address && <PricesAdmin gameContract={config.address} />}
 
       {/* como escala */}
       <section className={`${stepCard} mt-4`}>

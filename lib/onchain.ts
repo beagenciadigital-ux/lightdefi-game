@@ -326,7 +326,7 @@ function normalizeLot(
   };
 }
 
-async function fetchLotsByIds(
+export async function fetchLotsByIds(
   contract: Address,
   tokenIds: bigint[],
   knownOwner?: Address | null,

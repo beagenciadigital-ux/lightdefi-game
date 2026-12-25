@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-// Compila contracts/src/LightDeFiGame.sol (+ mock de teste) com solc-js e
-// gera lib/contract-artifact.ts (ABI + bytecode + setup dos 16 tipos).
+// Compila contracts/src/LightDeFiGame.sol + LightDeFiMarketplace.sol
+// (+ mock de teste) com solc-js e gera lib/contract-artifact.ts
+// (ABI + bytecode + setup dos 16 tipos), lib/marketplace-artifact.ts
+// (MARKETPLACE_ABI + MARKETPLACE_BYTECODE) e
+// contracts/LightDeFiMarketplace.abi.json.
 //
 // Uso:  npm install            (uma vez, instala solc como devDependency)
 //       npm run compile:contracts
@@ -22,7 +25,7 @@ import {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-const { solcVersion, warnings, game } = compileContracts();
+const { solcVersion, warnings, game, marketplace } = compileContracts();
 for (const w of warnings) console.warn("aviso solc:", w);
 
 const setup = loadTypeSetup();
@@ -76,3 +79,39 @@ console.log(`solc ${solcVersion}`);
 console.log(`LightDeFiGame: bytecode de criação ${(game.bytecode.length - 2) / 2} bytes, deployado ${deployedBytes} bytes (limite 24576)`);
 console.log(`tipos: 16, supply total padrão: ${totalSupply} lotes`);
 console.log(`gerado: ${path.relative(root, out)}`);
+
+// Marketplace complementar (contrato separado; o NFT v1 não é trocado).
+const marketplaceDeployedBytes = (marketplace.deployedBytecode.length - 2) / 2;
+if (marketplaceDeployedBytes > 24576) {
+  throw new Error(
+    `bytecode deployado do marketplace ${marketplaceDeployedBytes} bytes passa do limite EIP-170 (24576)`,
+  );
+}
+
+const marketplaceArtifact = `// GERADO por scripts/compile-contracts.mjs — não editar na mão.
+// Fonte: contracts/src/LightDeFiMarketplace.sol (solc ${solcVersion}, optimizer 200 runs, evm paris).
+// Pra regenerar: npm run compile:contracts
+//
+// Marketplace complementar NÃO-CUSTODIAL dos NFTs LightDeFiGame v1 já
+// publicados (o contrato do NFT não é trocado): anunciar/vender/comprar/
+// ofertar com escrow, taxa da plataforma pro treasury + royalty pro
+// royaltyReceiver (ERC-2981 exposto aqui), taxas administráveis com
+// teto de 10% cada / 20% na soma. Constructor:
+// (nft, lightToken, treasury, platformFeeBps, royaltyBps).
+
+export const MARKETPLACE_ABI = ${JSON.stringify(marketplace.abi, null, 2)} as const;
+
+export const MARKETPLACE_BYTECODE = "${marketplace.bytecode}" as const;
+`;
+
+const marketplaceOut = path.join(root, "lib", "marketplace-artifact.ts");
+writeFileSync(marketplaceOut, marketplaceArtifact);
+
+const marketplaceAbiOut = path.join(root, "contracts", "LightDeFiMarketplace.abi.json");
+writeFileSync(marketplaceAbiOut, JSON.stringify(marketplace.abi, null, 2) + "\n");
+
+console.log(
+  `LightDeFiMarketplace: bytecode de criação ${(marketplace.bytecode.length - 2) / 2} bytes, deployado ${marketplaceDeployedBytes} bytes (limite 24576)`,
+);
+console.log(`gerado: ${path.relative(root, marketplaceOut)}`);
+console.log(`gerado: ${path.relative(root, marketplaceAbiOut)}`);

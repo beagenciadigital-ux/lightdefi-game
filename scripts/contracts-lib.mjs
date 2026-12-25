@@ -1,6 +1,6 @@
 // Biblioteca compartilhada de compilação dos contratos do LightDeFi Game.
-// Usada por scripts/compile-contracts.mjs (gera lib/contract-artifact.ts)
-// e pelos testes em contracts/test/*.test.mjs.
+// Usada por scripts/compile-contracts.mjs (gera lib/contract-artifact.ts
+// e lib/marketplace-artifact.ts) e pelos testes em contracts/test/*.test.mjs.
 //
 // Sem chave privada, sem deploy: só compila Solidity localmente com solc-js.
 import { readFileSync } from "node:fs";
@@ -80,10 +80,12 @@ export function loadTool(name) {
 
 const SOURCES = {
   "LightDeFiGame.sol": path.join(root, "contracts", "src", "LightDeFiGame.sol"),
+  "LightDeFiMarketplace.sol": path.join(root, "contracts", "src", "LightDeFiMarketplace.sol"),
   "MockLIGHT.sol": path.join(root, "contracts", "test", "MockLIGHT.sol"),
+  "MockRouter.sol": path.join(root, "contracts", "test", "MockRouter.sol"),
 };
 
-/** Compila LightDeFiGame + MockLIGHT com solc-js e devolve ABI/bytecode. */
+/** Compila LightDeFiGame + LightDeFiMarketplace + mocks e devolve ABI/bytecode. */
 export function compileContracts() {
   const solc = loadTool("solc");
   const input = {
@@ -107,7 +109,9 @@ export function compileContracts() {
     throw new Error("solc falhou:\n" + errors.map((e) => e.formattedMessage).join("\n"));
   }
   const game = output.contracts["LightDeFiGame.sol"].LightDeFiGame;
+  const marketplace = output.contracts["LightDeFiMarketplace.sol"].LightDeFiMarketplace;
   const mock = output.contracts["MockLIGHT.sol"].MockLIGHT;
+  const mockRouter = output.contracts["MockRouter.sol"].MockRouter;
   return {
     solcVersion: solc.version(),
     warnings: warnings.map((w) => w.formattedMessage.trim()),
@@ -116,10 +120,20 @@ export function compileContracts() {
       bytecode: "0x" + game.evm.bytecode.object,
       deployedBytecode: "0x" + game.evm.deployedBytecode.object,
     },
+    marketplace: {
+      abi: marketplace.abi,
+      bytecode: "0x" + marketplace.evm.bytecode.object,
+      deployedBytecode: "0x" + marketplace.evm.deployedBytecode.object,
+    },
     mock: {
       abi: mock.abi,
       bytecode: "0x" + mock.evm.bytecode.object,
       deployedBytecode: "0x" + mock.evm.deployedBytecode.object,
+    },
+    mockRouter: {
+      abi: mockRouter.abi,
+      bytecode: "0x" + mockRouter.evm.bytecode.object,
+      deployedBytecode: "0x" + mockRouter.evm.deployedBytecode.object,
     },
   };
 }

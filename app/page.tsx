@@ -2,8 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "wagmi";
 import {
-  Dices, Coins, Zap, ZapOff, Trophy, History, Home, Flame, RotateCcw,
+  Dices, Coins, Zap, ZapOff, History, Home, Flame, RotateCcw,
   Wrench, BatteryCharging, Wallet, UserRound, CircleHelp, TrendingUp, Gem, Crown,
+  Volume2, VolumeX, GraduationCap, ArrowRight, Sparkles,
 } from "lucide-react";
 import { Board, Die, RARITY_STYLE } from "@/components/board";
 import { OnchainGame } from "@/components/onchain-game";
@@ -11,13 +12,19 @@ import { ShareButtons } from "@/components/share-buttons";
 import { NFT_ART, RARITY_FRAME } from "@/lib/nfts";
 import { shortAddress } from "@/lib/format";
 import {
-  TILES, LEVEL_NAMES, RECHARGE_COST, RECHARGE_ROLLS,
-  createGame, ensureDailyReset, beginRoll, movePlayer, resolveLanding,
+  TILES, LEVEL_NAMES, RECHARGE_COST, RECHARGE_ROLLS, MILESTONES,
+  createGame, hydrateGame, ensureDailyReset, beginRoll, movePlayer, resolveLanding,
   buyProperty, evolveProperty, sellProperty, payEnergyBill, rechargeRolls,
-  completeMission, requestMission, botActivity, myProperties, ranking,
-  dailyRollLimit, rollsRemaining, rentFor, energyCostFor, evolveCostFor,
+  completeMission, requestMission, botActivity, myProperties, seasonRanking,
+  claimDailyMission, chooseEvent, fmtTrainingUsd, regionOfTile, regionProgress,
+  dailyRollLimit, rollsRemaining, rentForInState, energyCostFor, evolveCostFor,
   sellValueFor, totalEnergyDue, netWorth, type GameState,
 } from "@/lib/game-engine";
+import {
+  LightAmount, UsdNote, Toast, Tutorial, DailyMissionsPanel,
+  ObjectivesPanel, SeasonRankingPanel, type ToastData,
+} from "@/components/training-fun";
+import { playSound, type GameSound } from "@/lib/game-sound";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const CONFETTI_COLORS = ["#f59e0b", "#fbbf24", "#a78bfa", "#38bdf8", "#34d399", "#f472b6"];
@@ -76,6 +83,9 @@ export default function GamePage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [missionResult, setMissionResult] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState(0);
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const [soundOn, setSoundOn] = useState(true);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const stateRef = useRef<GameState | null>(null);
   stateRef.current = state;
 
@@ -87,6 +97,17 @@ export default function GamePage() {
     }
     setVisitorId(id);
   }, []);
+
+  useEffect(() => {
+    setSoundOn(localStorage.getItem("lightdefi-game:sound") !== "off");
+    if (!localStorage.getItem("lightdefi-game:tutorial-v1")) setTutorialOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4200);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const identity = isConnected && address ? address.toLowerCase() : visitorId;
   const playerName = isConnected && address ? shortAddress(address) : "Visitante";
@@ -103,7 +124,7 @@ export default function GamePage() {
         if (parsed.version === 1 && parsed.player?.id === identity) loaded = parsed;
       }
     } catch { loaded = null; }
-    const game = ensureDailyReset(loaded ?? createGame(identity, playerName));
+    const game = loaded ? hydrateGame(loaded) : createGame(identity, playerName);
     if (game.player.name !== playerName) game.player.name = playerName;
     setState(game);
     setDisplayPos(game.player.position);
@@ -118,7 +139,6 @@ export default function GamePage() {
   }, [state, identity]);
 
   const mine = useMemo(() => (state ? myProperties(state) : []), [state]);
-  const rank = useMemo(() => (state ? ranking(state) : []), [state]);
 
   if (!state) {
     return (
@@ -134,7 +154,50 @@ export default function GamePage() {
   const remaining = rollsRemaining(state);
   const limit = dailyRollLimit(state);
   const energyDue = totalEnergyDue(state);
-  const busy = rolling || offerTileId !== null || state.pendingMission !== null;
+  const busy = rolling || offerTileId !== null || state.pendingMission !== null || state.pendingEvent !== null;
+
+
+  const reducedMotion = () =>
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function sound(name: GameSound) { playSound(name, soundOn); }
+
+  function showToast(title: string, body?: string, tone: ToastData["tone"] = "info") {
+    setToast({ id: Date.now() + Math.random(), title, body, tone });
+  }
+
+  function confetti() { if (!reducedMotion()) setCelebrate(Date.now()); }
+
+  /** Celebra selo novo / subida no ranking da temporada; senão usa o toast dado. */
+  function announce(before: GameState, after: GameState, fallback?: { title: string; body?: string; tone?: ToastData["tone"] }) {
+    const newBadge = after.badges.find((b) => !before.badges.includes(b));
+    if (newBadge) {
+      const milestone = MILESTONES.find((m) => m.id === newBadge);
+      confetti(); sound("fanfare");
+      showToast(`Selo desbloqueado: ${milestone?.title ?? newBadge}!`, milestone?.description, "gold");
+      return;
+    }
+    const posBefore = seasonRanking(before).findIndex((r) => r.who.id === before.player.id);
+    const posAfter = seasonRanking(after).findIndex((r) => r.who.id === after.player.id);
+    if (posAfter >= 0 && posAfter < posBefore && (after.season.points[after.player.id] ?? 0) > 0) {
+      confetti(); sound("fanfare");
+      showToast(`Você subiu pra ${posAfter + 1}º na temporada!`, "Continue comprando, evoluindo e fazendo missões pra segurar a posição.", "gold");
+      return;
+    }
+    if (fallback) showToast(fallback.title, fallback.body, fallback.tone ?? "info");
+  }
+
+  function toggleSound() {
+    const next = !soundOn;
+    setSoundOn(next);
+    localStorage.setItem("lightdefi-game:sound", next ? "on" : "off");
+    if (next) playSound("coin", true);
+  }
+
+  function closeTutorial() {
+    setTutorialOpen(false);
+    localStorage.setItem("lightdefi-game:tutorial-v1", "seen");
+  }
 
   async function roll() {
     const current = stateRef.current;
@@ -144,14 +207,16 @@ export default function GamePage() {
       return;
     }
     setNotice(null);
+    setToast(null);
     setRolling(true);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    sound("dice");
+    const reduced = reducedMotion();
     const d1 = 1 + Math.floor(Math.random() * 6);
     const d2 = 1 + Math.floor(Math.random() * 6);
     if (!reduced) {
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 6; i++) {
         setDice([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]);
-        await sleep(80);
+        await sleep(60);
       }
     }
     setDice([d1, d2]);
@@ -164,10 +229,11 @@ export default function GamePage() {
     const start = current.player.position;
     const total = d1 + d2;
     if (!reduced) {
-      await sleep(250);
+      await sleep(180);
       for (let i = 1; i <= total; i++) {
         setDisplayPos((start + i) % TILES.length);
-        await sleep(260);
+        sound("step");
+        await sleep(165);
       }
     } else {
       setDisplayPos((start + total) % TILES.length);
@@ -180,14 +246,39 @@ export default function GamePage() {
     setSelectedTile(withBots.player.position);
     if (landed.offerTileId !== null) setOfferTileId(landed.offerTileId);
     setRolling(false);
+    // Feedback imediato do resultado da casa (modal já fala por si).
+    const delta = withBots.player.balance - current.player.balance;
+    const tile = TILES[withBots.player.position];
+    if (landed.offerTileId === null && !withBots.pendingMission && !withBots.pendingEvent) {
+      sound(delta > 0 ? "coin" : delta < 0 ? "error" : "land");
+      announce(current, withBots, {
+        title: begun.doubles
+          ? `Dupla ${d1}+${d2}! Lançamento extra grátis`
+          : delta !== 0
+            ? `${delta > 0 ? "+" : "−"}${fmt(Math.abs(delta))} LIGHT do jogo (${fmtTrainingUsd(delta)})`
+            : tile.name,
+        body: withBots.history[0],
+        tone: delta > 0 ? "good" : delta < 0 ? "bad" : "info",
+      });
+    } else {
+      sound("land");
+      announce(current, withBots);
+    }
   }
 
-  function act(result: { state: GameState; ok: boolean; reason?: string }) {
+  function act(
+    result: { state: GameState; ok: boolean; reason?: string },
+    feedback?: { title: string; body?: string; tone?: ToastData["tone"]; sound?: GameSound; confetti?: boolean },
+  ) {
     if (!result.ok) {
       setNotice(result.reason ?? "Não deu.");
+      sound("error");
       return false;
     }
     setNotice(null);
+    if (feedback?.sound) sound(feedback.sound);
+    if (feedback?.confetti) confetti();
+    if (state) announce(state, result.state, feedback);
     setState(result.state);
     return true;
   }
@@ -221,6 +312,8 @@ export default function GamePage() {
       ) : (
       <>
       <Confetti burst={celebrate} />
+      <Toast toast={toast} onClose={() => setToast(null)} />
+      <Tutorial open={tutorialOpen} onClose={closeTutorial} onPlayReal={() => setMode("onchain")} />
       <section className="relative mb-4 overflow-hidden rounded-[28px] border border-amber-300/40 bg-[#171208] px-4 py-6 text-center text-amber-50 shadow-[0_20px_50px_-20px_rgba(217,119,6,.7)] sm:py-8">
         <span className="pointer-events-none absolute inset-0 opacity-30 [background:repeating-conic-gradient(from_0deg_at_50%_120%,rgba(251,191,36,.4)_0deg_5deg,transparent_5deg_12deg)]" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -241,30 +334,55 @@ export default function GamePage() {
             ? <>Carteira conectada: {shortAddress(address)} <span className="font-normal text-muted-foreground">(BNB Chain)</span></>
             : <>Modo visitante grátis <span className="font-normal text-muted-foreground">— conecte a carteira pra jogar com seu endereço</span></>}
         </p>
-        <button onClick={resetGame}
-          className="flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground">
-          <RotateCcw size={13} /> Reiniciar jogo
-        </button>
+        <div className="flex flex-wrap gap-1.5">
+          <button onClick={() => setTutorialOpen(true)}
+            className="flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground">
+            <GraduationCap size={13} /> Como jogar
+          </button>
+          <button onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? "Desligar som" : "Ligar som"}
+            className="flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground">
+            {soundOn ? <Volume2 size={13} /> : <VolumeX size={13} />} Som {soundOn ? "ligado" : "desligado"}
+          </button>
+          <button onClick={resetGame}
+            className="flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground">
+            <RotateCcw size={13} /> Reiniciar jogo
+          </button>
+        </div>
       </div>
-      <p className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-        <strong>Treino grátis:</strong> saldo em <strong>LIGHT do jogo</strong> (créditos de treino): não é o
-        token LIGHT real, não tem valor nenhum e não promete retorno. Evoluir “queima” só créditos do
-        treino. Pra jogar com os terrenos NFT e LIGHT de verdade, use a aba{" "}
-        <strong>“Jogar valendo LIGHT”</strong> (BNB Chain, com risco).
-      </p>
+      <div className="mb-4 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+        <p className="text-sm">
+          <strong>Treino grátis é vitrine e aprendizado:</strong> aqui o saldo é em{" "}
+          <strong>LIGHT do jogo</strong> (crédito de treino, <strong>sem valor nenhum</strong>) — serve pra
+          aprender o jogo sem gastar nada. <strong>Valendo é com LIGHT de verdade</strong>, lote a partir
+          de <strong>US$ 10 em LIGHT</strong>, na aba “Jogar valendo LIGHT” (BNB Chain, com risco e sem
+          promessa de retorno).
+        </p>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          <button onClick={() => setMode("onchain")}
+            className="flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-extrabold text-primary-foreground shadow">
+            Jogar valendo LIGHT <ArrowRight size={15} />
+          </button>
+          <a href="https://dex.lightdefi.org" target="_blank" rel="noreferrer"
+            className="flex items-center gap-1.5 rounded-full border-2 border-amber-400 px-4 py-2 text-sm font-extrabold hover:bg-amber-100 dark:hover:bg-amber-900/50">
+            Comprar LIGHT na LightDex <ArrowRight size={15} />
+          </a>
+        </div>
+        <p className="mt-2 text-[11px] leading-snug opacity-80"><UsdNote /></p>
+      </div>
 
       {/* placar */}
       <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
         {[
-          { icon: <Coins size={16} className="text-primary" />, label: "Saldo (LIGHT do jogo)", value: fmt(state.player.balance) },
-          { icon: <Dices size={16} className="text-primary" />, label: `Lançamentos hoje (limite ${limit}${state.bonusRolls ? ` +${state.bonusRolls} extra` : ""})`, value: String(remaining) },
-          { icon: <TrendingUp size={16} className="text-primary" />, label: "Volta / patrimônio", value: `${state.player.lap} · ${fmt(netWorth(state, state.player))}` },
-          { icon: <Home size={16} className="text-primary" />, label: "Suas propriedades", value: String(mine.length) },
-          { icon: <Flame size={16} className="text-orange-500" />, label: "Queimado evoluindo", value: fmt(state.totalBurned) },
+          { icon: <Coins size={16} className="text-primary" />, label: "Saldo (LIGHT do jogo)", value: fmt(state.player.balance), sub: fmtTrainingUsd(state.player.balance) },
+          { icon: <Dices size={16} className="text-primary" />, label: `Lançamentos hoje (limite ${limit}${state.bonusRolls ? ` +${state.bonusRolls} extra` : ""})`, value: String(remaining), sub: "dupla = extra grátis" },
+          { icon: <TrendingUp size={16} className="text-primary" />, label: "Volta / patrimônio", value: `${state.player.lap} · ${fmt(netWorth(state, state.player))}`, sub: fmtTrainingUsd(netWorth(state, state.player)) },
+          { icon: <Home size={16} className="text-primary" />, label: "Suas propriedades", value: String(mine.length), sub: "complete uma região!" },
+          { icon: <Flame size={16} className="text-orange-500" />, label: "Queimado evoluindo", value: fmt(state.totalBurned), sub: fmtTrainingUsd(state.totalBurned) },
         ].map((c) => (
           <div key={c.label} className="rounded-2xl border border-border bg-card px-3 py-2">
             <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">{c.icon}{c.label}</p>
             <p className="text-lg font-extrabold leading-tight">{c.value}</p>
+            <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">{c.sub}</p>
           </div>
         ))}
       </div>
@@ -277,9 +395,9 @@ export default function GamePage() {
       {energyDue > 0 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">
           <span className="flex items-center gap-2 font-semibold">
-            <ZapOff size={16} /> Propriedades sem energia: conta de {fmt(energyDue)} LIGHT do jogo. Sem energia, não cobram aluguel.
+            <ZapOff size={16} /> Propriedades sem energia: conta de <LightAmount amount={energyDue} />. Sem energia, não cobram aluguel.
           </span>
-          <button onClick={() => act(payEnergyBill(state))}
+          <button onClick={() => act(payEnergyBill(state), { title: "Energia religada!", body: "Suas propriedades voltaram a cobrar aluguel.", tone: "good", sound: "coin" })}
             className="rounded-full bg-red-500 px-4 py-1.5 text-sm font-bold text-white hover:bg-red-600">
             Pagar conta de energia
           </button>
@@ -315,10 +433,10 @@ export default function GamePage() {
 
       {/* ações rápidas */}
       <div className="mx-auto mt-3 flex max-w-[720px] flex-wrap justify-center gap-2">
-        <button onClick={() => act(rechargeRolls(state))} disabled={rolling}
+        <button onClick={() => act(rechargeRolls(state), { title: `+${RECHARGE_ROLLS} lançamentos!`, tone: "good", sound: "coin" })} disabled={rolling}
           className="flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm font-bold disabled:opacity-50">
           <BatteryCharging size={16} className="text-primary" />
-          Recarregar +{RECHARGE_ROLLS} lançamentos ({RECHARGE_COST})
+          Recarregar +{RECHARGE_ROLLS} lançamentos (<LightAmount amount={RECHARGE_COST} suffix="" />)
         </button>
         <button
           onClick={() => { setMissionResult(null); setState(requestMission(state)); }}
@@ -334,7 +452,7 @@ export default function GamePage() {
       </div>
       <p className="mx-auto mt-2 max-w-[720px] text-center text-xs text-muted-foreground">
         Dupla nos dados = lançamento extra grátis. Limite diário: 10 + 2 por propriedade + 1 por nível somado.
-        Toque numa casa pra ver os detalhes.
+        Complete os 4 lotes de uma região: bônus e aluguel +50%. Toque numa casa pra ver os detalhes.
       </p>
 
       {/* detalhe da casa selecionada */}
@@ -362,14 +480,17 @@ export default function GamePage() {
             {selTile.kind === "terreno" && (
               selProp && selOwner
                 ? <>Dono: <strong className="text-foreground">{selOwner.name}</strong> · {LEVEL_NAMES[selProp.level]} ·
-                    aluguel {fmt(rentFor(selTile, selProp))} LIGHT do jogo/visita · energia {fmt(energyCostFor(selTile, selProp))}/volta ·
-                    {selProp.powered ? " ligada" : " SEM ENERGIA (não cobra aluguel)"}</>
-                : <>Terreno vazio por <strong className="text-foreground">{fmt(selTile.price ?? 0)} LIGHT do jogo</strong> ·
-                    aluguel base {fmt(selTile.baseRent ?? 0)}/visita. Caia nele pra comprar.</>
+                    aluguel <LightAmount amount={rentForInState(state, selTile, selProp)} />/visita ·
+                    energia <LightAmount amount={energyCostFor(selTile, selProp)} suffix="" />/volta ·
+                    {selProp.powered ? " ligada" : " SEM ENERGIA (não cobra aluguel)"}
+                    {regionOfTile(selTile.id) && <> · região {regionOfTile(selTile.id)!.name}</>}</>
+                : <>Terreno vazio por <strong className="text-foreground"><LightAmount amount={selTile.price ?? 0} /></strong> ·
+                    aluguel base <LightAmount amount={selTile.baseRent ?? 0} suffix="" />/visita
+                    {regionOfTile(selTile.id) && <> · região {regionOfTile(selTile.id)!.name}</>}. Caia nele pra comprar.</>
             )}
             {selTile.kind === "inicio" && "Passar pelo Início paga bônus de volta e cobra a energia das suas propriedades."}
             {selTile.kind === "energia" && "Central de Energia: conta em dia rende bônus; conta pendente precisa ser paga pra religar suas propriedades."}
-            {selTile.kind === "evento" && "Sorte/Evento: bônus de patrocinador, dia de sol forte, manutenção… surpresa boa ou ruim."}
+            {selTile.kind === "evento" && "Sorte/Evento: 16 cartas — sol forte, festival, contrato com a prefeitura, nuvem passageira… algumas pedem sua escolha."}
             {selTile.kind === "descanso" && "Descanso Solar: recarregue as baterias e ganhe um bônus pequeno."}
             {selTile.kind === "comercio" && "Comércio de patrocinador: caia aqui e preste um serviço (mini-missão) pra ganhar créditos."}
             {selTile.kind === "servico" && "Casa de serviço: jogador grátis ganha créditos prestando serviço pra vizinhança e comércios."}
@@ -378,8 +499,25 @@ export default function GamePage() {
         </section>
       )}
 
+      {/* missões diárias + objetivos */}
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        <DailyMissionsPanel
+          state={state}
+          busy={rolling}
+          onClaim={(id) => {
+            const r = claimDailyMission(state, id);
+            act(r, {
+              title: `Missão diária resgatada: +${fmt(r.reward ?? 0)} LIGHT do jogo (${fmtTrainingUsd(r.reward ?? 0)})`,
+              body: "+20 pontos na temporada da semana.",
+              tone: "good", sound: "coin", confetti: true,
+            });
+          }}
+        />
+        <ObjectivesPanel state={state} />
+      </div>
+
       {/* painéis */}
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <section className="rounded-3xl border border-border bg-card p-4">
           <h2 className="mb-3 flex items-center gap-2 font-extrabold"><Home size={18} className="text-primary" /> Suas propriedades</h2>
           {mine.length === 0 ? (
@@ -408,29 +546,34 @@ export default function GamePage() {
                       </span>
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {LEVEL_NAMES[prop.level]} · aluguel {fmt(rentFor(tile, prop))}/visita · energia {fmt(energyCostFor(tile, prop))}/volta ·{" "}
+                      {LEVEL_NAMES[prop.level]} · aluguel <LightAmount amount={rentForInState(state, tile, prop)} suffix="" />/visita ·
+                      energia <LightAmount amount={energyCostFor(tile, prop)} suffix="" />/volta ·{" "}
                       {prop.powered
                         ? <span className="font-semibold text-emerald-600 dark:text-emerald-400">ligada</span>
-                        : <span className="font-semibold text-red-500">sem energia (deve {fmt(prop.energyDue)})</span>}
+                        : <span className="font-semibold text-red-500">sem energia (deve <LightAmount amount={prop.energyDue} suffix="" />)</span>}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {cost !== null ? (
-                        <button onClick={() => { if (act(evolveProperty(state, tile.id))) setCelebrate(Date.now()); }} disabled={rolling}
+                        <button onClick={() => act(evolveProperty(state, tile.id), {
+                            title: `${tile.name} evoluiu pra ${LEVEL_NAMES[prop.level + 1]}!`,
+                            body: `Queimou ${fmt(cost)} LIGHT do jogo (${fmtTrainingUsd(cost)}). Aluguel maior a partir de agora.`,
+                            tone: "gold", sound: "evolve", confetti: true,
+                          })} disabled={rolling}
                           className="flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-foreground disabled:opacity-50">
-                          <Flame size={13} /> Evoluir pra {LEVEL_NAMES[prop.level + 1]} — queimar {fmt(cost)}
+                          <Flame size={13} /> Evoluir pra {LEVEL_NAMES[prop.level + 1]} — queimar {fmt(cost)} ({fmtTrainingUsd(cost)})
                         </button>
                       ) : (
                         <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-bold">Nível máximo (Prédio)</span>
                       )}
                       <button
                         onClick={() => {
-                          if (window.confirm(`Vender ${tile.name} de volta ao banco por ${fmt(sellValueFor(tile, prop))} LIGHT do jogo?`)) {
-                            act(sellProperty(state, tile.id));
+                          if (window.confirm(`Vender ${tile.name} de volta ao banco por ${fmt(sellValueFor(tile, prop))} LIGHT do jogo (${fmtTrainingUsd(sellValueFor(tile, prop))})?`)) {
+                            act(sellProperty(state, tile.id), { title: `${tile.name} vendido ao banco`, tone: "info", sound: "coin" });
                           }
                         }}
                         disabled={rolling}
                         className="rounded-full border border-border px-3 py-1.5 text-xs font-bold text-muted-foreground hover:text-foreground disabled:opacity-50">
-                        Vender ao banco ({fmt(sellValueFor(tile, prop))})
+                        Vender ao banco ({fmt(sellValueFor(tile, prop))} · {fmtTrainingUsd(sellValueFor(tile, prop))})
                       </button>
                     </div>
                     </div>
@@ -440,37 +583,14 @@ export default function GamePage() {
             </ul>
           )}
           {energyDue > 0 && (
-            <button onClick={() => act(payEnergyBill(state))}
+            <button onClick={() => act(payEnergyBill(state), { title: "Energia religada!", tone: "good", sound: "coin" })}
               className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-red-500 px-4 py-2 text-sm font-bold text-white hover:bg-red-600">
-              <Zap size={16} /> Pagar conta de energia ({fmt(energyDue)})
+              <Zap size={16} /> Pagar conta de energia (<LightAmount amount={energyDue} suffix="" />)
             </button>
           )}
         </section>
 
-        <section className="rounded-3xl border border-border bg-card p-4">
-          <h2 className="mb-3 flex items-center gap-2 font-extrabold"><Trophy size={18} className="text-primary" /> Maiores produtores</h2>
-          <ol className="space-y-2">
-            {rank.map((r, i) => (
-              <li key={r.who.id}
-                className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-sm ${
-                  r.who.id === state.player.id ? "border-primary bg-muted font-bold" : "border-border"
-                }`}>
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="font-extrabold text-muted-foreground">{i + 1}º</span>
-                  <span className="h-3 w-3 shrink-0 rounded-full border border-black/20" style={{ background: r.who.color }} />
-                  <span className="truncate">{r.who.name}{r.who.id === state.player.id ? " (você)" : ""}</span>
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {r.props} prop. · <strong className="text-foreground">{fmt(r.worth)}</strong>
-                </span>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Patrimônio = saldo + valor dos terrenos e evoluções, em LIGHT do jogo. Aluguéis recebidos por você
-            até agora: {fmt(state.totalRentEarned)}.
-          </p>
-        </section>
+        <SeasonRankingPanel state={state} />
 
         <section className="rounded-3xl border border-border bg-card p-4">
           <h2 className="mb-3 flex items-center gap-2 font-extrabold"><History size={18} className="text-primary" /> Histórico</h2>
@@ -487,7 +607,8 @@ export default function GamePage() {
         <h2 className="mb-1 flex items-center gap-2 text-xl font-black"><Gem size={20} className="text-amber-300" /> Coleção NFT — 16 cidades, milhares de lotes</h2>
         <p className="mb-4 text-sm text-amber-100/80">
           Cada terreno é uma arte única da coleção LightDeFi. Moldura cinza = comum, azul = raro, roxa = épico,
-          dourada brilhante = lendário. Toque numa arte pra ver no tabuleiro. Na aba “Jogar valendo LIGHT”, são NFT de verdade na BNB Chain.
+          dourada brilhante = lendário. Preços abaixo são do treino (crédito sem valor, com ≈US$ de referência).
+          Toque numa arte pra ver no tabuleiro. Valendo, são NFT de verdade na BNB Chain, lote a partir de US$ 10 em LIGHT.
         </p>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {TILES.filter((t) => NFT_ART[t.id]).map((tile) => {
@@ -506,7 +627,7 @@ export default function GamePage() {
                   <span className="block truncate text-sm font-black text-white">{tile.name}</span>
                   <span className="mt-0.5 flex items-center justify-between text-[11px] font-bold text-amber-200">
                     <span>{owner ? `${owner.name} · ${LEVEL_NAMES[prop!.level]}` : "Livre pra comprar"}</span>
-                    <span className="rounded-full bg-amber-400 px-1.5 text-stone-900">{tile.price}</span>
+                    <span className="rounded-full bg-amber-400 px-1.5 text-stone-900">{tile.price} · {fmtTrainingUsd(tile.price ?? 0)}</span>
                   </span>
                 </span>
               </button>
@@ -523,8 +644,9 @@ export default function GamePage() {
           <p><strong className="text-foreground">2. Terreno vazio?</strong> Compre. Terreno de outro produtor? Pague aluguel. Raridades: comum, raro, épico e lendário — mais raro, mais caro e maior o aluguel.</p>
           <p><strong className="text-foreground">3. Evolua</strong> terreno → casa → mansão → prédio queimando LIGHT do jogo. Mais evoluído, mais aluguel. “No pay, no gain”.</p>
           <p><strong className="text-foreground">4. Energia fotovoltaica:</strong> cada volta completa cobra a energia das suas propriedades (e paga bônus). Sem saldo, elas desligam e não cobram aluguel até pagar a conta.</p>
-          <p><strong className="text-foreground">5. Jogador grátis</strong> presta serviços: caia em comércios de patrocinadores e casas de serviço, complete a missão e ganhe créditos pra começar.</p>
-          <p><strong className="text-foreground">6. Seja um dos maiores produtores</strong> de energia limpa do ranking — você contra Maria do Sol, Zé da Placa, Luzia Energia e o Rei do Telhado.</p>
+          <p><strong className="text-foreground">5. Missões todo dia:</strong> 3 missões diárias novas + missões de serviço nos comércios. Resgate créditos e pontos da temporada semanal.</p>
+          <p><strong className="text-foreground">6. Regiões e selos:</strong> complete os 4 lotes de uma região (bônus + aluguel +50%), colecione selos e vire <strong className="text-foreground">Magnata Solar</strong> — contra Maria do Sol (colecionadora), Zé da Placa e o Rei do Telhado (agressivos) e Luzia Energia (conservadora).</p>
+          <p className="sm:col-span-2 lg:col-span-3"><strong className="text-foreground">Treino é vitrine:</strong> crédito do treino não vale nada. Aprendeu? Jogue valendo com LIGHT de verdade (lote a partir de US$ 10 em LIGHT) na aba “Jogar valendo LIGHT” — com risco, sem promessa de retorno.</p>
         </div>
       </section>
 
@@ -545,14 +667,30 @@ export default function GamePage() {
             </p>
             <h2 className="mt-1 text-xl font-extrabold">{offerTile.name}</h2>
             <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
-              <li>Preço: <strong className="text-foreground">{fmt(offerTile.price ?? 0)} LIGHT do jogo</strong></li>
-              <li>Aluguel base: {fmt(offerTile.baseRent ?? 0)}/visita (sobe ao evoluir)</li>
-              <li>Energia: {fmt(energyCostFor(offerTile, { ownerId: state.player.id, level: 0, powered: true, energyDue: 0, invested: 0 }))}/volta</li>
-              <li>Seu saldo: {fmt(state.player.balance)} LIGHT do jogo</li>
+              <li>Preço: <strong className="text-foreground"><LightAmount amount={offerTile.price ?? 0} /></strong></li>
+              <li>Aluguel base: <LightAmount amount={offerTile.baseRent ?? 0} suffix="" />/visita (sobe ao evoluir)</li>
+              <li>Energia: <LightAmount amount={energyCostFor(offerTile, { ownerId: state.player.id, level: 0, powered: true, energyDue: 0, invested: 0 })} suffix="" />/volta</li>
+              {regionOfTile(offerTile.id) && (() => {
+                const prog = regionProgress(state, state.player.id).find((r) => r.region.id === regionOfTile(offerTile.id)!.id);
+                return prog ? (
+                  <li>Região <strong className="text-foreground">{prog.region.name}</strong>: {prog.owned}/{prog.total} lotes seus
+                    {prog.owned === prog.total - 1 ? " — esse fecha a região: bônus e aluguel +50%!" : " (4 lotes = bônus e aluguel +50%)"}</li>
+                ) : null;
+              })()}
+              <li>Seu saldo: <LightAmount amount={state.player.balance} /></li>
             </ul>
             <div className="mt-4 flex gap-2">
               <button
-                onClick={() => { if (act(buyProperty(state, offerTile.id))) { setOfferTileId(null); setCelebrate(Date.now()); } }}
+                onClick={() => {
+                  const ok = act(buyProperty(state, offerTile.id), {
+                    title: `${offerTile.name} é seu!`,
+                    body: regionOfTile(offerTile.id)
+                      ? `Região ${regionOfTile(offerTile.id)!.name}: confira o progresso em Objetivos & selos.`
+                      : "Evolua pra aumentar o aluguel.",
+                    tone: "gold", sound: "buy", confetti: true,
+                  });
+                  if (ok) setOfferTileId(null);
+                }}
                 disabled={state.player.balance < (offerTile.price ?? 0)}
                 className="flex-1 rounded-full bg-primary px-4 py-2.5 font-extrabold text-primary-foreground disabled:opacity-50">
                 {state.player.balance < (offerTile.price ?? 0) ? "Saldo insuficiente" : "Comprar terreno"}
@@ -584,7 +722,7 @@ export default function GamePage() {
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog" aria-modal="true">
           <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-5 shadow-2xl">
             <p className="flex items-center gap-2 text-xs font-extrabold uppercase text-emerald-600 dark:text-emerald-400">
-              <Wrench size={14} /> Missão de serviço · recompensa {fmt(state.pendingMission.reward)} LIGHT do jogo
+              <Wrench size={14} /> Missão de serviço · recompensa <LightAmount amount={state.pendingMission.reward} />
             </p>
             <h2 className="mt-1 text-xl font-extrabold">{state.pendingMission.title}</h2>
             <p className="mt-2 text-sm text-muted-foreground">{state.pendingMission.prompt}</p>
@@ -594,9 +732,12 @@ export default function GamePage() {
                   <button key={opt}
                     onClick={() => {
                       const r = completeMission(state, i);
+                      sound(r.correct ? "mission" : "error");
+                      if (r.correct) confetti();
+                      announce(state, r.state);
                       setState(r.state);
                       setMissionResult(r.correct
-                        ? `Acertou! +${fmt(state.pendingMission!.reward)} LIGHT do jogo no seu saldo.`
+                        ? `Acertou! +${fmt(state.pendingMission!.reward)} LIGHT do jogo (${fmtTrainingUsd(state.pendingMission!.reward)}) no seu saldo.`
                         : "Não foi dessa vez. Sem recompensa — tente outra missão.");
                     }}
                     className="w-full rounded-2xl border border-border px-4 py-2.5 text-left text-sm font-semibold hover:bg-muted">
@@ -605,6 +746,43 @@ export default function GamePage() {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+      {/* modal evento com escolha */}
+      {state.pendingEvent && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog" aria-modal="true">
+          <div className="pop-in w-full max-w-sm rounded-3xl border-2 border-violet-400 bg-card p-5 shadow-2xl dark:border-violet-700">
+            <p className="flex items-center gap-2 text-xs font-extrabold uppercase text-violet-600 dark:text-violet-400">
+              <Sparkles size={14} /> Carta de evento
+            </p>
+            <h2 className="mt-1 text-xl font-extrabold">{state.pendingEvent.title}</h2>
+            <p className="mt-2 text-sm text-muted-foreground">{state.pendingEvent.text}</p>
+            <div className="mt-4 space-y-2">
+              {state.pendingEvent.choices.map((choice, i) => (
+                <button key={choice.label}
+                  onClick={() => {
+                    const r = chooseEvent(state, i);
+                    if (r.ok) {
+                      sound((r.delta ?? 0) >= 0 ? "coin" : "error");
+                      announce(state, r.state, {
+                        title: state.pendingEvent!.title,
+                        body: r.state.history[0],
+                        tone: (r.delta ?? 0) >= 0 ? "good" : "bad",
+                      });
+                      setState(r.state);
+                    }
+                  }}
+                  className="w-full rounded-2xl border border-border px-4 py-3 text-left text-sm font-bold hover:bg-muted">
+                  {choice.label}
+                  {choice.delta !== 0 && (
+                    <span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                      {fmtTrainingUsd(choice.delta)} em créditos do treino
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}

@@ -1,7 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { Flag, Zap, Sparkles, MoonStar, Store, Wrench, ZapOff, Crown, Star } from "lucide-react";
-import { TILES, LEVEL_NAMES, type GameState } from "@/lib/game-engine";
+import { TILES, LEVEL_NAMES, fmtTrainingUsd, type GameState } from "@/lib/game-engine";
 import { NFT_ART, RARITY_FRAME } from "@/lib/nfts";
 
 export const RARITY_STYLE: Record<string, { bar: string; label: string; text: string }> = {
@@ -49,7 +49,7 @@ export function Board({ state, displayPosition, selectedTile, onSelect, center }
           const KindIcon = kind?.icon;
           return (
             <button key={tile.id} type="button" onClick={() => onSelect(tile.id)}
-              title={`${tile.name}${tile.price ? ` — ${tile.price} LIGHT do jogo` : ""}${owner ? ` — dono: ${owner.name} (${LEVEL_NAMES[prop!.level]})` : ""}`}
+              title={`${tile.name}${tile.price ? ` — ${tile.price} LIGHT do jogo (${fmtTrainingUsd(tile.price)})` : ""}${owner ? ` — dono: ${owner.name} (${LEVEL_NAMES[prop!.level]})` : ""}`}
               style={{ gridRow: row, gridColumn: col }}
               className={`group relative aspect-square min-w-0 overflow-hidden rounded-[10px] border-2 text-center transition duration-200 hover:z-20 hover:scale-[1.12] ${
                 frame ? `${frame.frame} ${frame.glow}` : "border-amber-200/40"

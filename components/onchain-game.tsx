@@ -14,19 +14,26 @@ import { bsc } from "wagmi/chains";
 import {
   AlertTriangle, ChevronLeft, ChevronRight, Coins, Crown, ExternalLink,
   Flame, Gem, Loader2, Minus, Plus, RefreshCw, Search, ShoppingBag,
-  Store, Wallet, Zap, ZapOff,
+  Wallet, Zap, ZapOff,
 } from "lucide-react";
-import type { Address, Hash } from "viem";
+import type { Abi, Address, Hash } from "viem";
 import { ConnectButton } from "./connect-button";
+import { Marketplace } from "./marketplace";
 import { RARITY_STYLE } from "./board";
 import { NFT_ART, RARITY_FRAME } from "@/lib/nfts";
 import { LEVEL_NAMES } from "@/lib/game-engine";
 import { shortAddress } from "@/lib/format";
 import { useGameContractAddress } from "@/lib/game-config";
+import { useMarketplaceAddress } from "@/lib/marketplace-config";
+import { formatUsdApprox, useLightUsdPrice } from "@/lib/light-price";
+import {
+  fetchMarketplaceState, formatBpsPercent, marketplaceAbi,
+  marketplaceAbiHas, splitRent,
+} from "@/lib/marketplace";
 import {
   BSC_CHAIN_ID, ERC20_ABI, MY_LOTS_PAGE_SIZE, bscScanAddressUrl,
   bscScanTxUrl, fetchLot, fetchMyLots, fetchOnChainState, formatBnb,
-  formatLight, friendlyError, gameAbi, lightTokenAddress, parseLightInput,
+  formatLight, friendlyError, gameAbi, lightTokenAddress,
   readLightAllowance, waitTx, type LotOnChain, type LotTypeOnChain,
 } from "@/lib/onchain";
 
@@ -65,11 +72,18 @@ export function OnchainGame() {
   const queryClient = useQueryClient();
   const [tx, setTx] = useState<TxStatus | null>(null);
   const [quantities, setQuantities] = useState<Record<number, number>>({});
-  const [listPrices, setListPrices] = useState<Record<string, string>>({});
   const [myPage, setMyPage] = useState(0);
   const [lookupInput, setLookupInput] = useState("");
   const [lookupId, setLookupId] = useState<bigint | null>(null);
   const wrongChain = isConnected && chainId !== BSC_CHAIN_ID;
+  const marketplace = useMarketplaceAddress();
+  const lightPrice = useLightUsdPrice();
+  const marketStateQuery = useQuery({
+    queryKey: ["marketplace-state", marketplace.address],
+    queryFn: () => fetchMarketplaceState(marketplace.address as Address),
+    enabled: Boolean(marketplace.address),
+    refetchInterval: 30_000,
+  });
   const busy = tx !== null && tx.phase !== "done" && tx.phase !== "error";
 
   const stateQuery = useQuery({
@@ -118,13 +132,14 @@ export function OnchainGame() {
   const myPages = myTotal !== null
     ? Math.max(1, Math.ceil(Number(myTotal) / MY_LOTS_PAGE_SIZE))
     : 1;
-  const myListedThisPage = (myLotsQuery.data?.lots ?? []).filter((l) => l.listing);
 
   async function refreshAll() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["onchain-state"] }),
       queryClient.invalidateQueries({ queryKey: ["my-lots"] }),
       queryClient.invalidateQueries({ queryKey: ["lot-lookup"] }),
+      queryClient.invalidateQueries({ queryKey: ["marketplace-state"] }),
+      queryClient.invalidateQueries({ queryKey: ["marketplace-listings"] }),
       bnbBalance.refetch(),
     ]);
   }
@@ -136,6 +151,9 @@ export function OnchainGame() {
     args: unknown[];
     amountWei?: bigint | null;
     confirmText: string;
+    /** Contrato alvo (padrão: jogo). Aluguel usa o marketplace, se publicado. */
+    target?: Address;
+    abi?: Abi;
   }) {
     if (!account || !isConnected) {
       setTx({ key: opts.key, label: opts.label, phase: "error", message: "Conecte sua carteira primeiro." });
@@ -163,14 +181,15 @@ export function OnchainGame() {
     if (!window.confirm(opts.confirmText)) return;
     try {
       if (opts.amountWei != null && opts.amountWei > 0n) {
-        const allowance = await readLightAllowance(account, contract as Address);
+        const spender = opts.target ?? (contract as Address);
+        const allowance = await readLightAllowance(account, spender);
         if (allowance < opts.amountWei) {
           setTx({ key: opts.key, label: opts.label, phase: "approve" });
           const approveHash = await walletClient.writeContract({
             address: lightTokenAddress,
             abi: ERC20_ABI,
             functionName: "approve",
-            args: [contract as Address, opts.amountWei],
+            args: [spender, opts.amountWei],
             account,
             chain: bsc,
           });
@@ -180,8 +199,8 @@ export function OnchainGame() {
       }
       setTx({ key: opts.key, label: opts.label, phase: "wallet" });
       const hash = await walletClient.writeContract({
-        address: contract as Address,
-        abi: gameAbi,
+        address: opts.target ?? (contract as Address),
+        abi: opts.abi ?? gameAbi,
         functionName: opts.functionName,
         args: opts.args as never,
         account,
@@ -240,8 +259,11 @@ export function OnchainGame() {
             <span className={`text-[11px] font-bold uppercase ${RARITY_STYLE[type.rarity].text}`}>{fr.label}</span>
           </h3>
           <p className="mt-1 text-sm">
-            <strong>{formatLight(type.priceWei)} LIGHT</strong>
-            <span className="text-muted-foreground"> / lote · aluguel base {formatLight(type.baseRentWei)} LIGHT</span>
+            <strong>{formatLight(type.priceWei)} LIGHT</strong>{" "}
+            <span className="font-semibold text-muted-foreground">
+              {formatUsdApprox(type.priceWei, lightPrice.usdPerLight)}
+            </span>
+            <span className="text-muted-foreground"> / lote · aluguel base {formatLight(type.baseRentWei)} LIGHT ({formatUsdApprox(type.baseRentWei, lightPrice.usdPerLight)})</span>
           </p>
           <div className="mt-2">
             <div className="flex justify-between text-[11px] font-semibold text-muted-foreground">
@@ -360,31 +382,16 @@ export function OnchainGame() {
             onClick={() => runAction({
               key: `cancel-${key}`, label: `Cancelar venda do lote #${key}`,
               functionName: "cancelListing", args: [id],
-              confirmText: `Cancelar a venda do lote #${key} (listado por ${formatLight(listing.priceWei)} LIGHT)? Só gas em BNB.`,
+              confirmText: `Cancelar a listagem antiga do lote #${key} no contrato do jogo (listado por ${formatLight(listing.priceWei)} LIGHT)? Pra vender de novo, use o Marketplace. Só gas em BNB.`,
             })}
             className={`${btn} border border-border bg-card`}>
-            Cancelar venda ({formatLight(listing.priceWei)} LIGHT)
+            Cancelar venda antiga ({formatLight(listing.priceWei)} LIGHT)
           </button>,
         );
       } else {
-        const input = listPrices[key] ?? "";
-        const priceWei = parseLightInput(input);
         actions.push(
-          <span key="list" className="flex flex-wrap items-center gap-1.5">
-            <input value={input}
-              onChange={(e) => setListPrices((p) => ({ ...p, [key]: e.target.value }))}
-              inputMode="decimal" placeholder="Preço em LIGHT"
-              aria-label={`Preço de venda do lote ${key} em LIGHT`}
-              className="w-32 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold" />
-            <button disabled={busy || priceWei === null}
-              onClick={() => priceWei !== null && runAction({
-                key: `list-${key}`, label: `Vender lote #${key}`,
-                functionName: "listForSale", args: [id, priceWei],
-                confirmText: `Listar o lote #${key} (${lot.name}) no marketplace por ${formatLight(priceWei)} LIGHT? O NFT continua na sua carteira até alguém comprar. Só gas em BNB.`,
-              })}
-              className={`${btn} border border-border bg-card`}>
-              <Store size={13} className="text-primary" /> Vender
-            </button>
+          <span key="sell-hint" className="text-xs font-semibold text-muted-foreground">
+            Pra vender: seção Marketplace abaixo (Anunciar meus lotes).
           </span>,
         );
       }
@@ -399,22 +406,56 @@ export function OnchainGame() {
               confirmText: `Comprar o lote #${key} (${lot.name}) de ${shortAddress(listing.seller)} por ${formatLight(listing.priceWei)} LIGHT de verdade + gas em BNB? O NFT vem pra sua carteira.`,
             })}
             className={`${btn} bg-emerald-500 text-white`}>
-            <ShoppingBag size={13} /> Comprar por {formatLight(listing.priceWei)} LIGHT
+            <ShoppingBag size={13} /> Comprar listagem antiga — {formatLight(listing.priceWei)} LIGHT
           </button>,
         );
       }
       if (lot.rentWei != null && lot.energyActive) {
-        actions.push(
-          <button key="rent" disabled={busy}
-            onClick={() => runAction({
-              key: `rent-${key}`, label: `Aluguel do lote #${key}`,
-              functionName: "payRent", args: [id], amountWei: lot.rentWei,
-              confirmText: `Pagar ${formatLight(lot.rentWei)} LIGHT de aluguel do lote #${key} (${lot.name}) pro dono + gas em BNB?`,
-            })}
-            className={`${btn} border border-border bg-card`}>
-            <Coins size={13} className="text-primary" /> Pagar aluguel ({formatLight(lot.rentWei)} LIGHT)
-          </button>,
-        );
+        const rentWei = lot.rentWei;
+        const market = marketplaceAbiHas("payRent") ? marketplace.address : null;
+        if (market) {
+          const rentFeeBps = marketStateQuery.data?.rentFeeBps ?? null;
+          const split = splitRent(rentWei, rentFeeBps);
+          actions.push(
+            <span key="rent" className="flex flex-wrap items-center gap-1.5">
+              <button disabled={busy}
+                onClick={() => runAction({
+                  key: `rent-${key}`, label: `Aluguel do lote #${key}`,
+                  functionName: "payRent", args: [id], amountWei: rentWei,
+                  target: market, abi: marketplaceAbi,
+                  confirmText:
+                    `Pagar ${formatLight(rentWei)} LIGHT (${formatUsdApprox(rentWei, lightPrice.usdPerLight)}) de aluguel do lote #${key} (${lot.name}) + gas em BNB?\n\n` +
+                    `Dono recebe ${formatLight(split.ownerWei)} LIGHT (${formatUsdApprox(split.ownerWei, lightPrice.usdPerLight)}) direto na carteira dele · ` +
+                    `taxa do jogo ${formatBpsPercent(rentFeeBps ?? 500)} (${formatLight(split.feeWei)} LIGHT) convertida em BNB pro tesouro.`,
+                })}
+                className={`${btn} border border-border bg-card`}>
+                <Coins size={13} className="text-primary" /> Pagar aluguel ({formatLight(rentWei)} LIGHT · {formatUsdApprox(rentWei, lightPrice.usdPerLight)})
+              </button>
+              <span className="w-full text-xs text-muted-foreground">
+                Dono recebe {formatLight(split.ownerWei)} LIGHT ({formatUsdApprox(split.ownerWei, lightPrice.usdPerLight)})
+                {" "}· taxa do jogo {formatBpsPercent(rentFeeBps ?? 500)} convertida em BNB pro tesouro
+              </span>
+            </span>,
+          );
+        } else {
+          actions.push(
+            <span key="rent" className="flex flex-wrap items-center gap-1.5">
+              <button disabled={busy}
+                onClick={() => runAction({
+                  key: `rent-${key}`, label: `Aluguel do lote #${key}`,
+                  functionName: "payRent", args: [id], amountWei: rentWei,
+                  confirmText: `Pagar ${formatLight(rentWei)} LIGHT (${formatUsdApprox(rentWei, lightPrice.usdPerLight)}) de aluguel do lote #${key} (${lot.name}) pro dono + gas em BNB?`,
+                })}
+                className={`${btn} border border-border bg-card`}>
+                <Coins size={13} className="text-primary" /> Pagar aluguel ({formatLight(rentWei)} LIGHT · {formatUsdApprox(rentWei, lightPrice.usdPerLight)})
+              </button>
+              <span className="w-full text-xs text-muted-foreground">
+                Marketplace ainda não publicado: aluguel pelo contrato do jogo, sem a
+                conversão automática da taxa em BNB.
+              </span>
+            </span>,
+          );
+        }
       }
     }
     return <div className="flex flex-wrap gap-1.5">{actions}</div>;
@@ -454,7 +495,7 @@ export function OnchainGame() {
                   Dono: <strong className="text-foreground">{mine ? "você" : lot.owner ? shortAddress(lot.owner) : "—"}</strong>
                   {" "}· {LEVEL_NAMES[lot.level]}
                 </li>
-                <li>Aluguel: {formatLight(lot.rentWei ?? lot.baseRentWei)} LIGHT (base {formatLight(lot.baseRentWei)})</li>
+                <li>Aluguel: {formatLight(lot.rentWei ?? lot.baseRentWei)} LIGHT ({formatUsdApprox(lot.rentWei ?? lot.baseRentWei, lightPrice.usdPerLight)}) · base {formatLight(lot.baseRentWei)} LIGHT</li>
                 <li className="flex items-center gap-1">
                   {energy.active
                     ? <Zap size={12} className="text-emerald-500" />
@@ -463,7 +504,7 @@ export function OnchainGame() {
                   {lot.energyCostWei != null ? ` · conta ${formatLight(lot.energyCostWei)} LIGHT` : ""}
                 </li>
                 {lot.listing && (
-                  <li>Marketplace: <strong className="text-foreground">{formatLight(lot.listing.priceWei)} LIGHT</strong> (vendedor {shortAddress(lot.listing.seller)})</li>
+                  <li>Listagem antiga (contrato do jogo): <strong className="text-foreground">{formatLight(lot.listing.priceWei)} LIGHT ({formatUsdApprox(lot.listing.priceWei, lightPrice.usdPerLight)})</strong> (vendedor {shortAddress(lot.listing.seller)})</li>
                 )}
               </ul>
               <div className="mt-2.5">{lotActions(lot, mine)}</div>
@@ -501,7 +542,22 @@ export function OnchainGame() {
         <strong>Aviso de risco:</strong> aqui é LIGHT de verdade, com valor de mercado que sobe e desce.
         Comprar lotes, evoluir (queima), aluguel e energia gastam LIGHT + gas em BNB, sem promessa de
         retorno e sem garantia de revenda. Confira sempre o contrato e a rede (BNB Chain, 56) antes de
-        confirmar na carteira. Pra brincar sem gastar nada, use o <strong>Treino grátis</strong>.
+        confirmar na carteira.
+      </p>
+
+      <p className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+        <strong>Jogar valendo exige ter LIGHT</strong> na carteira (cada lote custa no
+        mínimo o equivalente a US$ 10 em LIGHT, e as taxas por transação são em LIGHT)
+        + um pouco de BNB pro gas. Sem LIGHT ainda? Compre na{" "}
+        <a href="https://dex.lightdefi.org" target="_blank" rel="noreferrer"
+          className="font-extrabold underline">
+          LightDex (dex.lightdefi.org)
+        </a>
+        {isConnected && data?.lightBalanceWei != null && (
+          <> · seu saldo agora: <strong>{formatLight(data.lightBalanceWei)} LIGHT ({formatUsdApprox(data.lightBalanceWei, lightPrice.usdPerLight)})</strong></>
+        )}
+        . O <strong>Treino grátis</strong> é só vitrine/aprendizado, com créditos sem
+        valor — não é o jogo valendo.
       </p>
 
       {/* carteira + saldos + contrato */}
@@ -646,23 +702,19 @@ export function OnchainGame() {
         )}
       </section>
 
-      {/* marketplace */}
+      {/* marketplace (contrato separado: vitrine, anúncios, ofertas) */}
+      <Marketplace gameContract={contract} />
+
+      {/* buscar lote pelo número (aluguel, listagem antiga) */}
       <section className="mb-6 rounded-3xl border border-border bg-card p-4">
         <h2 className="flex items-center gap-2 text-xl font-black">
-          <Store size={20} className="text-primary" /> Marketplace
+          <Search size={20} className="text-primary" /> Buscar lote pelo número
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          A vitrine global de listagens entra com o <strong>indexador de eventos</strong> (próximo passo
-          da infra) — sem ele, o navegador não varre milhares de lotes na chain. Por enquanto: liste
-          seus lotes em “Meus lotes” e compre um lote específico pelo <strong>número (tokenId)</strong>{" "}
-          que o vendedor te passar.
+          Consulte um lote pelo <strong>número (tokenId)</strong>: dono, nível, energia,
+          aluguel e listagem antiga do contrato do jogo, se houver. Pra comprar/vender
+          entre jogadores, use o <strong>Marketplace</strong> acima.
         </p>
-        {myListedThisPage.length > 0 && (
-          <p className="mt-2 text-sm">
-            <strong>Seus lotes à venda nesta página:</strong>{" "}
-            {myListedThisPage.map((l) => `#${l.tokenId.toString()} (${formatLight(l.listing?.priceWei)} LIGHT)`).join(" · ")}
-          </p>
-        )}
         <form
           className="mt-3 flex flex-wrap gap-2"
           onSubmit={(e) => {
@@ -699,6 +751,11 @@ export function OnchainGame() {
         <a href={bscScanAddressUrl(lightTokenAddress)} target="_blank" rel="noreferrer"
           className="font-semibold text-primary hover:underline">
           {shortAddress(lightTokenAddress)}
+        </a>{" "}
+        · Comprar LIGHT:{" "}
+        <a href="https://dex.lightdefi.org" target="_blank" rel="noreferrer"
+          className="font-semibold text-primary hover:underline">
+          dex.lightdefi.org
         </a>{" "}
         · Evoluir queima LIGHT de verdade · Sem promessa de retorno.
       </p>
