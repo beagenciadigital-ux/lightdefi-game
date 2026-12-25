@@ -1,0 +1,31 @@
+{
+  "name": "LightDeFi Game #04 — Usina de Ribeirão Preto",
+  "description": "Terreno NFT do LightDeFi Game: Usina de Ribeirão Preto. Compre, evolua de terreno a casa, mansão e prédio, cobre aluguel e produza energia limpa. Arte da coleção oficial LightDeFi (dourado/preto).",
+  "image": "/nfts/nft-06-ribeirao-preto.jpg",
+  "attributes": [
+    {
+      "trait_type": "Raridade",
+      "value": "raro"
+    },
+    {
+      "trait_type": "Casa do tabuleiro",
+      "value": 6
+    },
+    {
+      "trait_type": "Preço inicial (LIGHT do jogo)",
+      "value": 220
+    },
+    {
+      "trait_type": "Aluguel base (LIGHT do jogo)",
+      "value": 26
+    },
+    {
+      "trait_type": "Nível",
+      "value": "Terreno"
+    },
+    {
+      "trait_type": "Coleção",
+      "value": "LightDeFi Game — Terrenos Solares"
+    }
+  ]
+}

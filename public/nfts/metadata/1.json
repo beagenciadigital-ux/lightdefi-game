@@ -1,0 +1,31 @@
+{
+  "name": "LightDeFi Game #01 — Lote Solar de São Carlos",
+  "description": "Terreno NFT do LightDeFi Game: Lote Solar de São Carlos. Compre, evolua de terreno a casa, mansão e prédio, cobre aluguel e produza energia limpa. Arte da coleção oficial LightDeFi (dourado/preto).",
+  "image": "/nfts/nft-01-sao-carlos.jpg",
+  "attributes": [
+    {
+      "trait_type": "Raridade",
+      "value": "comum"
+    },
+    {
+      "trait_type": "Casa do tabuleiro",
+      "value": 1
+    },
+    {
+      "trait_type": "Preço inicial (LIGHT do jogo)",
+      "value": 120
+    },
+    {
+      "trait_type": "Aluguel base (LIGHT do jogo)",
+      "value": 14
+    },
+    {
+      "trait_type": "Nível",
+      "value": "Terreno"
+    },
+    {
+      "trait_type": "Coleção",
+      "value": "LightDeFi Game — Terrenos Solares"
+    }
+  ]
+}

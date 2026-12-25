@@ -3,9 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "wagmi";
 import {
   Dices, Coins, Zap, ZapOff, Trophy, History, Home, Flame, RotateCcw,
-  Wrench, BatteryCharging, Wallet, UserRound, CircleHelp, TrendingUp,
+  Wrench, BatteryCharging, Wallet, UserRound, CircleHelp, TrendingUp, Gem, Crown,
 } from "lucide-react";
 import { Board, Die, RARITY_STYLE } from "@/components/board";
+import { NFT_ART, RARITY_FRAME } from "@/lib/nfts";
 import { shortAddress } from "@/lib/format";
 import {
   TILES, LEVEL_NAMES, RECHARGE_COST, RECHARGE_ROLLS,
@@ -17,6 +18,22 @@ import {
 } from "@/lib/game-engine";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const CONFETTI_COLORS = ["#f59e0b", "#fbbf24", "#a78bfa", "#38bdf8", "#34d399", "#f472b6"];
+function Confetti({ burst }: { burst: number }) {
+  if (!burst) return null;
+  return (
+    <div key={burst} className="pointer-events-none fixed inset-0 z-[60] overflow-hidden" aria-hidden>
+      {Array.from({ length: 70 }).map((_, i) => (
+        <span key={i} className="confetti-piece absolute top-0 rounded-[2px]"
+          style={{
+            left: `${(i * 37) % 100}%`, width: 6 + (i % 4) * 2, height: 10 + (i % 3) * 4,
+            background: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+            animationDelay: `${(i % 12) * 0.09}s`,
+          }} />
+      ))}
+    </div>
+  );
+}
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
 export default function GamePage() {
@@ -30,6 +47,7 @@ export default function GamePage() {
   const [selectedTile, setSelectedTile] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [missionResult, setMissionResult] = useState<string | null>(null);
+  const [celebrate, setCelebrate] = useState(0);
   const stateRef = useRef<GameState | null>(null);
   stateRef.current = state;
 
@@ -159,6 +177,19 @@ export default function GamePage() {
 
   return (
     <div className="pt-4">
+      <Confetti burst={celebrate} />
+      <section className="relative mb-4 overflow-hidden rounded-[28px] border border-amber-300/40 bg-[#171208] px-4 py-6 text-center text-amber-50 shadow-[0_20px_50px_-20px_rgba(217,119,6,.7)] sm:py-8">
+        <span className="pointer-events-none absolute inset-0 opacity-30 [background:repeating-conic-gradient(from_0deg_at_50%_120%,rgba(251,191,36,.4)_0deg_5deg,transparent_5deg_12deg)]" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo-light.png" alt="Light DeFi" className="relative mx-auto h-16 w-16 rounded-full shadow-[0_0_36px_rgba(251,191,36,.8)] ring-2 ring-amber-300 sm:h-20 sm:w-20" />
+        <h1 className="relative mt-3 text-3xl font-black tracking-tight sm:text-5xl">
+          Light<span className="bg-gradient-to-r from-amber-300 to-yellow-500 bg-clip-text text-transparent">DeFi</span> Game
+        </h1>
+        <p className="relative mx-auto mt-2 max-w-xl text-sm text-amber-100/85 sm:text-base">
+          O tabuleiro solar: colecione os <strong className="text-amber-300">16 terrenos NFT</strong>, evolua casas em
+          mansões e prédios, cobre aluguel e vire um dos maiores produtores de energia limpa do Brasil.
+        </p>
+      </section>
       {/* identidade + aviso de saldo do jogo */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-3">
         <p className="flex items-center gap-2 text-sm font-semibold">
@@ -220,7 +251,7 @@ export default function GamePage() {
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo-light.png" alt="Light DeFi" className="h-10 w-10 rounded-full shadow sm:h-14 sm:w-14" />
-            <p className="text-xs font-extrabold tracking-tight sm:text-base">
+            <p className="text-sm font-black tracking-tight text-amber-50 sm:text-xl">
               Light<span className="text-primary">DeFi</span> Game
             </p>
             <div className="flex items-center gap-2 sm:gap-3">
@@ -231,7 +262,7 @@ export default function GamePage() {
               className="flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-extrabold text-primary-foreground shadow disabled:opacity-50 sm:px-6 sm:py-2.5 sm:text-base">
               <Dices size={18} /> {rolling ? "Rolando…" : remaining > 0 ? `Rolar dados (${remaining})` : "Sem lançamentos"}
             </button>
-            <p className="line-clamp-2 max-w-[300px] text-[11px] leading-snug text-muted-foreground sm:text-xs">
+            <p className="line-clamp-2 max-w-[300px] text-[11px] font-semibold leading-snug text-amber-100/90 sm:text-xs">
               {state.history[0] ?? "Role os dados pra começar."}
             </p>
           </>
@@ -264,8 +295,18 @@ export default function GamePage() {
 
       {/* detalhe da casa selecionada */}
       {selTile && (
-        <section className="mx-auto mt-4 max-w-[720px] rounded-2xl border border-border bg-card px-4 py-3">
-          <h2 className="flex flex-wrap items-center gap-2 text-base font-extrabold">
+        <section className="mx-auto mt-4 flex max-w-[760px] gap-4 rounded-3xl border border-border bg-card p-4">
+          {NFT_ART[selTile.id] && (
+            <div className={`nft-shine relative w-28 shrink-0 overflow-hidden rounded-2xl border-4 sm:w-44 ${RARITY_FRAME[selTile.rarity ?? "comum"].frame} ${RARITY_FRAME[selTile.rarity ?? "comum"].glow}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={NFT_ART[selTile.id]} alt={selTile.name} className="aspect-square w-full object-cover" />
+              <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${RARITY_FRAME[selTile.rarity ?? "comum"].chip}`}>
+                {RARITY_FRAME[selTile.rarity ?? "comum"].label}
+              </span>
+            </div>
+          )}
+          <div className="min-w-0">
+          <h2 className="flex flex-wrap items-center gap-2 text-base font-extrabold sm:text-xl">
             {selTile.name}
             {selTile.rarity && (
               <span className={`text-xs font-bold uppercase ${RARITY_STYLE[selTile.rarity].text}`}>
@@ -289,6 +330,7 @@ export default function GamePage() {
             {selTile.kind === "comercio" && "Comércio de patrocinador: caia aqui e preste um serviço (mini-missão) pra ganhar créditos."}
             {selTile.kind === "servico" && "Casa de serviço: jogador grátis ganha créditos prestando serviço pra vizinhança e comércios."}
           </p>
+          </div>
         </section>
       )}
 
@@ -306,7 +348,15 @@ export default function GamePage() {
               {mine.map(({ tile, prop }) => {
                 const cost = evolveCostFor(tile, prop);
                 return (
-                  <li key={tile.id} className="rounded-2xl border border-border p-3">
+                  <li key={tile.id} className={`overflow-hidden rounded-2xl border-2 ${RARITY_FRAME[tile.rarity ?? "comum"].frame}`}>
+                    <div className="relative">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={NFT_ART[tile.id]} alt={tile.name} loading="lazy" className={`aspect-[16/9] w-full object-cover ${prop.powered ? "" : "grayscale"}`} />
+                      <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${RARITY_FRAME[tile.rarity ?? "comum"].chip}`}>
+                        {RARITY_FRAME[tile.rarity ?? "comum"].label} · {LEVEL_NAMES[prop.level]}
+                      </span>
+                    </div>
+                    <div className="p-3">
                     <p className="flex items-center justify-between gap-2 text-sm font-bold">
                       <span>{tile.name}</span>
                       <span className={`text-[11px] font-bold uppercase ${RARITY_STYLE[tile.rarity ?? "comum"].text}`}>
@@ -321,7 +371,7 @@ export default function GamePage() {
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {cost !== null ? (
-                        <button onClick={() => act(evolveProperty(state, tile.id))} disabled={rolling}
+                        <button onClick={() => { if (act(evolveProperty(state, tile.id))) setCelebrate(Date.now()); }} disabled={rolling}
                           className="flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-foreground disabled:opacity-50">
                           <Flame size={13} /> Evoluir pra {LEVEL_NAMES[prop.level + 1]} — queimar {fmt(cost)}
                         </button>
@@ -338,6 +388,7 @@ export default function GamePage() {
                         className="rounded-full border border-border px-3 py-1.5 text-xs font-bold text-muted-foreground hover:text-foreground disabled:opacity-50">
                         Vender ao banco ({fmt(sellValueFor(tile, prop))})
                       </button>
+                    </div>
                     </div>
                   </li>
                 );
@@ -387,6 +438,39 @@ export default function GamePage() {
         </section>
       </div>
 
+      {/* coleção NFT */}
+      <section className="mt-6 rounded-3xl border border-amber-300/40 bg-[#171208] p-4 text-amber-50 sm:p-6">
+        <h2 className="mb-1 flex items-center gap-2 text-xl font-black"><Gem size={20} className="text-amber-300" /> Coleção NFT — 16 terrenos</h2>
+        <p className="mb-4 text-sm text-amber-100/80">
+          Cada terreno é uma arte única da coleção LightDeFi. Moldura cinza = comum, azul = raro, roxa = épico,
+          dourada brilhante = lendário. Toque numa arte pra ver no tabuleiro. Na fase 2, viram NFT de verdade na BNB Chain.
+        </p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {TILES.filter((t) => NFT_ART[t.id]).map((tile) => {
+            const prop = state.properties[tile.id];
+            const owner = prop ? (prop.ownerId === state.player.id ? state.player : state.bots.find((b) => b.id === prop.ownerId)) : undefined;
+            const fr = RARITY_FRAME[tile.rarity ?? "comum"];
+            return (
+              <button key={tile.id} onClick={() => { setSelectedTile(tile.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                className={`group relative overflow-hidden rounded-2xl border-[3px] text-left transition hover:scale-[1.03] ${fr.frame} ${fr.glow}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={NFT_ART[tile.id]} alt={tile.name} loading="lazy" className="aspect-square w-full object-cover transition duration-300 group-hover:scale-110" />
+                <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
+                <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${fr.chip}`}>{fr.label}</span>
+                {tile.rarity === "lendario" && <Crown size={16} className="absolute right-2 top-2 text-amber-300 drop-shadow" />}
+                <span className="absolute inset-x-0 bottom-0 p-2.5">
+                  <span className="block truncate text-sm font-black text-white">{tile.name}</span>
+                  <span className="mt-0.5 flex items-center justify-between text-[11px] font-bold text-amber-200">
+                    <span>{owner ? `${owner.name} · ${LEVEL_NAMES[prop!.level]}` : "Livre pra comprar"}</span>
+                    <span className="rounded-full bg-amber-400 px-1.5 text-stone-900">{tile.price}</span>
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* como joga */}
       <section className="mt-6 rounded-3xl border border-border bg-card p-4 sm:p-6">
         <h2 className="mb-3 flex items-center gap-2 font-extrabold"><CircleHelp size={18} className="text-primary" /> Como joga</h2>
@@ -403,7 +487,15 @@ export default function GamePage() {
       {/* modal comprar */}
       {offerTile && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog" aria-modal="true">
-          <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-5 shadow-2xl">
+          <div className="pop-in w-full max-w-sm overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
+            <div className="nft-shine relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={NFT_ART[offerTile.id]} alt={offerTile.name} className="aspect-[16/10] w-full object-cover" />
+              <span className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-black uppercase ${RARITY_FRAME[offerTile.rarity ?? "comum"].chip}`}>
+                NFT {RARITY_FRAME[offerTile.rarity ?? "comum"].label}
+              </span>
+            </div>
+            <div className="p-5">
             <p className={`text-xs font-extrabold uppercase ${RARITY_STYLE[offerTile.rarity ?? "comum"].text}`}>
               Terreno {RARITY_STYLE[offerTile.rarity ?? "comum"].label} vazio
             </p>
@@ -416,7 +508,7 @@ export default function GamePage() {
             </ul>
             <div className="mt-4 flex gap-2">
               <button
-                onClick={() => { if (act(buyProperty(state, offerTile.id))) setOfferTileId(null); }}
+                onClick={() => { if (act(buyProperty(state, offerTile.id))) { setOfferTileId(null); setCelebrate(Date.now()); } }}
                 disabled={state.player.balance < (offerTile.price ?? 0)}
                 className="flex-1 rounded-full bg-primary px-4 py-2.5 font-extrabold text-primary-foreground disabled:opacity-50">
                 {state.player.balance < (offerTile.price ?? 0) ? "Saldo insuficiente" : "Comprar terreno"}
@@ -425,6 +517,7 @@ export default function GamePage() {
                 className="flex-1 rounded-full border border-border px-4 py-2.5 font-bold text-muted-foreground hover:text-foreground">
                 Agora não
               </button>
+            </div>
             </div>
           </div>
         </div>

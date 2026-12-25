@@ -1,0 +1,31 @@
+{
+  "name": "LightDeFi Game #03 — Placas de Araraquara",
+  "description": "Terreno NFT do LightDeFi Game: Placas de Araraquara. Compre, evolua de terreno a casa, mansão e prédio, cobre aluguel e produza energia limpa. Arte da coleção oficial LightDeFi (dourado/preto).",
+  "image": "/nfts/nft-04-araraquara.jpg",
+  "attributes": [
+    {
+      "trait_type": "Raridade",
+      "value": "comum"
+    },
+    {
+      "trait_type": "Casa do tabuleiro",
+      "value": 4
+    },
+    {
+      "trait_type": "Preço inicial (LIGHT do jogo)",
+      "value": 160
+    },
+    {
+      "trait_type": "Aluguel base (LIGHT do jogo)",
+      "value": 19
+    },
+    {
+      "trait_type": "Nível",
+      "value": "Terreno"
+    },
+    {
+      "trait_type": "Coleção",
+      "value": "LightDeFi Game — Terrenos Solares"
+    }
+  ]
+}

@@ -61,7 +61,7 @@ export function ConnectButton() {
               </a>
             </>
           )}
-          <p className="px-3 py-2 text-xs text-muted-foreground">No celular, abra pelo app da carteira. Rede: BNB Chain.</p>
+          <p className="px-3 py-2 text-xs text-muted-foreground">Se o app não abrir, abra este site no Safari/Chrome (não dentro de outro app) e toque de novo. Rede: BNB Chain.</p>
         </div>
       )}
     </div>

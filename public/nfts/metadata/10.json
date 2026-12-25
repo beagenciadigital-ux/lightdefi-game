@@ -1,0 +1,31 @@
+{
+  "name": "LightDeFi Game #06 — Telhados de Curitiba",
+  "description": "Terreno NFT do LightDeFi Game: Telhados de Curitiba. Compre, evolua de terreno a casa, mansão e prédio, cobre aluguel e produza energia limpa. Arte da coleção oficial LightDeFi (dourado/preto).",
+  "image": "/nfts/nft-10-curitiba.jpg",
+  "attributes": [
+    {
+      "trait_type": "Raridade",
+      "value": "raro"
+    },
+    {
+      "trait_type": "Casa do tabuleiro",
+      "value": 10
+    },
+    {
+      "trait_type": "Preço inicial (LIGHT do jogo)",
+      "value": 280
+    },
+    {
+      "trait_type": "Aluguel base (LIGHT do jogo)",
+      "value": 34
+    },
+    {
+      "trait_type": "Nível",
+      "value": "Terreno"
+    },
+    {
+      "trait_type": "Coleção",
+      "value": "LightDeFi Game — Terrenos Solares"
+    }
+  ]
+}
