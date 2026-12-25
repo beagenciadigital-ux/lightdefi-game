@@ -108,10 +108,6 @@ export function OnchainGame() {
           (16 cidades, milhares de lotes) for publicado na BNB Chain. Enquanto isso, o{" "}
           <strong>Treino grátis</strong> está liberado: créditos do jogo, sem valor e sem carteira.
         </p>
-        <p className="mt-4 text-xs text-amber-100/60">
-          É o dono do jogo?{" "}
-          <Link href="/admin/" className="font-bold text-amber-300 underline">Publicar contratos</Link>
-        </p>
       </section>
     );
   }

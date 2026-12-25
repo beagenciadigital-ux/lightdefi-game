@@ -1,8 +1,10 @@
 "use client";
-// /admin — publicar o LightDeFiGame na BNB Chain em 1 clique, com a carteira
-// do dono. Nada de chave privada aqui: quem assina e paga o gas (BNB) é a
-// carteira conectada. Depois do deploy, o endereço fica salvo neste navegador
-// e a página gera o texto de config pra commitar (vale pra todo visitante).
+// /admin — painel RESTRITO à carteira dona do contrato publicado.
+// A trava lê owner() on-chain do contrato oficial fixado: visitante sem
+// carteira ou carteira que não é a dona só vê "acesso restrito", sem painel,
+// sem botões e sem detalhes internos. (A proteção de verdade das ações é o
+// onlyOwner do contrato; esta tela nem mostra o painel pra quem não é dono.)
+// Nada de chave privada aqui: quem assina é a carteira conectada.
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -10,7 +12,7 @@ import { useAccount, useBalance, useSwitchChain, useWalletClient } from "wagmi";
 import { bsc } from "wagmi/chains";
 import {
   AlertTriangle, CheckCircle2, Copy, Download, ExternalLink, Loader2,
-  Rocket, Trash2, Wallet,
+  Lock, Rocket, Wallet,
 } from "lucide-react";
 import { encodeDeployData, formatEther, formatGwei, isAddress, type Address, type Hash } from "viem";
 import { ConnectButton } from "@/components/connect-button";
@@ -32,6 +34,25 @@ export default function AdminPage() {
   const config = useGameContractAddress();
   const wrongChain = isConnected && chainId !== BSC_CHAIN_ID;
 
+  // Trava do painel: dono = owner() on-chain do contrato oficial fixado.
+  const ownerQuery = useQuery({
+    queryKey: ["admin-owner", config.address],
+    enabled: Boolean(config.address),
+    staleTime: 60_000,
+    retry: 1,
+    queryFn: async () =>
+      (await publicClient.readContract({
+        address: config.address as Address,
+        abi: gameAbi,
+        functionName: "owner",
+      })) as Address,
+  });
+  const contractOwner = ownerQuery.data ?? null;
+  const isOwner = Boolean(
+    account && contractOwner &&
+    account.toLowerCase() === contractOwner.toLowerCase(),
+  );
+
   const [treasury, setTreasury] = useState("");
   const [treasuryTouched, setTreasuryTouched] = useState(false);
   const [baseURI, setBaseURI] = useState<string>(DEFAULT_BASE_URI);
@@ -40,7 +61,6 @@ export default function AdminPage() {
   const [deployed, setDeployed] = useState<Address | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [manualAddress, setManualAddress] = useState("");
   const busy = phase === "wallet" || phase === "confirming";
 
   // Tesouro padrão = carteira conectada (até o dono digitar outro).
@@ -63,7 +83,7 @@ export default function AdminPage() {
   // Estimativa de gas do deploy (antes de publicar): gas × preço do gas.
   const estimate = useQuery({
     queryKey: ["deploy-estimate", treasury.trim(), baseURI.trim(), account ?? null],
-    enabled: canEstimate,
+    enabled: canEstimate && isOwner,
     staleTime: 30_000,
     queryFn: async () => {
       const args = buildDeployArgs(treasury.trim() as Address, baseURI.trim());
@@ -80,7 +100,7 @@ export default function AdminPage() {
   // Leituras básicas do contrato já salvo/publicado.
   const savedInfo = useQuery({
     queryKey: ["admin-contract-info", config.address],
-    enabled: Boolean(config.address),
+    enabled: Boolean(config.address) && isOwner,
     queryFn: async () => {
       const address = config.address as Address;
       const read = async (functionName: string) => {
@@ -114,7 +134,7 @@ export default function AdminPage() {
   // saldo/approve; se a simulação reverter, mostra o aviso honesto).
   const mintEstimate = useQuery({
     queryKey: ["mint-estimate", config.address, account ?? null],
-    enabled: Boolean(config.address && account && !wrongChain),
+    enabled: Boolean(config.address && account && !wrongChain) && isOwner,
     staleTime: 60_000,
     retry: false,
     queryFn: async () => {
@@ -204,6 +224,49 @@ export default function AdminPage() {
   const inputCls =
     "w-full rounded-2xl border border-border bg-background px-3.5 py-2.5 text-sm font-medium outline-none focus:border-primary";
 
+  // ---- Trava: só a carteira dona vê o painel ----
+  if (!config.ready || ownerQuery.isLoading) {
+    return (
+      <div className="mx-auto max-w-md pt-16 text-center">
+        <Loader2 size={28} className="mx-auto animate-spin text-primary" />
+        <p className="mt-3 text-sm font-semibold text-muted-foreground">
+          Verificando acesso…
+        </p>
+      </div>
+    );
+  }
+  if (!isOwner) {
+    return (
+      <div className="mx-auto max-w-md pt-10">
+        <section className="rounded-3xl border border-border bg-card px-5 py-10 text-center">
+          <Lock size={36} className="mx-auto text-primary" />
+          <h1 className="mt-3 text-2xl font-black">Acesso restrito</h1>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+            {ownerQuery.isError
+              ? "Não consegui verificar o acesso agora. Tente de novo em instantes."
+              : isConnected
+                ? "Esta carteira não é a dona do jogo."
+                : "Conecte a carteira dona do jogo pra entrar."}
+          </p>
+          <div className="mt-5 flex justify-center">
+            <ConnectButton />
+          </div>
+          {ownerQuery.isError && (
+            <button onClick={() => ownerQuery.refetch()}
+              className="mt-4 rounded-full border border-border px-4 py-2 text-sm font-bold">
+              Tentar de novo
+            </button>
+          )}
+          <p className="mt-6 text-xs text-muted-foreground">
+            <Link href="/" className="font-semibold text-primary hover:underline">
+              ← Voltar pro jogo
+            </Link>
+          </p>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="pt-4">
       <section className="relative mb-4 overflow-hidden rounded-[28px] border border-amber-300/40 bg-[#171208] px-4 py-6 text-center text-amber-50 sm:py-8">
@@ -239,7 +302,7 @@ export default function AdminPage() {
           <h2 className="flex items-center gap-2 font-extrabold">
             <CheckCircle2 size={18} className="text-emerald-500" /> Contrato já publicado
             <span className="text-xs font-semibold text-muted-foreground">
-              ({config.source === "local" ? "salvo neste navegador" : "oficial do site"})
+              (oficial do site, fixado)
             </span>
           </h2>
           <p className="mt-2 break-all text-sm font-semibold">{config.address}</p>
@@ -259,24 +322,9 @@ export default function AdminPage() {
                 {" · "}Taxa do marketplace: <strong className="text-foreground">{savedInfo.data.feeBps === null ? "—" : `${Number(savedInfo.data.feeBps as bigint) / 100}%`}</strong></li>
             </ul>
           )}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <input value={manualAddress} onChange={(e) => setManualAddress(e.target.value)}
-              placeholder="Trocar pra outro endereço 0x…" aria-label="Novo endereço do contrato"
-              className="min-w-56 flex-1 rounded-full border border-border bg-background px-3.5 py-2 text-sm font-medium outline-none focus:border-primary" />
-            <button disabled={!isAddress(manualAddress.trim())}
-              onClick={() => { if (config.save(manualAddress.trim())) setManualAddress(""); }}
-              className="rounded-full border border-border px-4 py-2 text-sm font-bold disabled:opacity-50">
-              Trocar endereço
-            </button>
-            {config.source === "local" && (
-              <button onClick={() => { if (window.confirm("Limpar o endereço salvo neste navegador? O contrato continua na BNB Chain.")) config.clear(); }}
-                className="flex items-center gap-1 rounded-full border border-border px-4 py-2 text-sm font-bold text-red-500">
-                <Trash2 size={14} /> Limpar salvo
-              </button>
-            )}
-          </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            Publicar de novo abaixo cria um contrato novo (outro endereço) — só faça se for de propósito.
+            Endereço fixado no site (vale pra todo visitante). Publicar de novo abaixo cria um
+            contrato novo (outro endereço) — só faça se for de propósito.
           </p>
         </section>
       )}

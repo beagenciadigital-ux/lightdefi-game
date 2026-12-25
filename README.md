@@ -11,8 +11,11 @@ patrocinadores e ranking de maiores produtores de energia limpa.
 > valor, sem promessa de retorno), visitante ou carteira só como identidade.
 > **Jogar valendo LIGHT:** lotes NFT e LIGHT de verdade na BNB Chain (compra
 > em lote, evolução com queima, aluguel, energia, marketplace), com risco —
-> ativo assim que o contrato for publicado em `/admin` e o endereço commitado
-> (`NEXT_PUBLIC_GAME_CONTRACT_ADDRESS`).
+> **ativo**: contrato publicado na BNB Chain em 25/12/2026 —
+> `0x2ad5338a0cd2335456dd909b1a2ebb67e1cff77c`, endereço fixado no código
+> (`lib/game-config.ts`). O `/admin` é restrito à carteira dona do contrato
+> (trava por `owner()` on-chain); visitante e outra carteira só veem
+> "Acesso restrito".
 
 ## Como joga
 

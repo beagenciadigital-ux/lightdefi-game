@@ -111,11 +111,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 marketplace são reais na BNB Chain, com risco. Nada aqui é promessa de retorno nem
                 recomendação de investimento.
               </p>
-              <p className="mt-2">
-                <a className="text-muted-foreground/70 hover:text-primary hover:underline" href="/admin/">
-                  Admin
-                </a>
-              </p>
             </div>
           </footer>
         </Providers>
