@@ -36,9 +36,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                   href="https://dex.lightdefi.org/certik-audit-light-defi.pdf">Auditoria CertiK</a>
               </p>
               <p className="mx-auto mt-2 max-w-2xl">
-                O saldo mostrado é <strong>LIGHT do jogo</strong> (créditos internos de teste): não é o token
-                LIGHT real, não tem valor de mercado e nada aqui é promessa de retorno nem recomendação de
-                investimento. Terrenos NFT, queima real e marketplace on-chain são a fase 2.
+                No <strong>Treino grátis</strong>, o saldo é <strong>LIGHT do jogo</strong> (créditos de
+                treino, sem valor). Na aba <strong>“Jogar valendo LIGHT”</strong>, terrenos NFT, queima e
+                marketplace são reais na BNB Chain, com risco. Nada aqui é promessa de retorno nem
+                recomendação de investimento.
+              </p>
+              <p className="mt-2">
+                <a className="text-muted-foreground/70 hover:text-primary hover:underline" href="/admin/">
+                  Admin
+                </a>
               </p>
             </div>
           </footer>

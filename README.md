@@ -7,10 +7,12 @@ queimando créditos, custo de energia fotovoltaica, lançamentos por dia
 conforme as posses, jogador grátis prestando serviços, comércios de
 patrocinadores e ranking de maiores produtores de energia limpa.
 
-> **Saldo do jogo, não é o token real.** O MVP usa créditos internos
-> “LIGHT do jogo” (sem valor de mercado, sem promessa de retorno). Nada é
-> cobrado, transferido ou queimado on-chain nesta fase. Conectar a carteira
-> (BNB Chain) só define a identidade do jogador.
+> **Dois modos.** **Treino grátis:** créditos internos “LIGHT do jogo” (sem
+> valor, sem promessa de retorno), visitante ou carteira só como identidade.
+> **Jogar valendo LIGHT:** lotes NFT e LIGHT de verdade na BNB Chain (compra
+> em lote, evolução com queima, aluguel, energia, marketplace), com risco —
+> ativo assim que o contrato for publicado em `/admin` e o endereço commitado
+> (`NEXT_PUBLIC_GAME_CONTRACT_ADDRESS`).
 
 ## Como joga
 
@@ -77,9 +79,22 @@ mesmo padrão da DEX. Domínio previsto: **game.lightdefi.org** (criar o projeto
 Pages apontando pra este repo, build `npm run build`, saída `out/`). Este MVP
 foi entregue **sem deploy e sem mexer em DNS** — publicar é decisão do dono.
 
+## Escala (milhares de lotes)
+
+O desenho on-chain não é 16 terrenos únicos: são **16 cidades/tipos** (as
+artes atuais) com **supply por tipo — 9.400 lotes NFT** no total, tokenId
+sequencial, mint em lote de até **50 por transação** (um approve do total) e
+listas paginadas no contrato (`tokensOfOwner` offset/limit), sem varrer a
+chain no navegador. A chain guarda só NFT/LIGHT/marketplace; o jogo rápido
+(dados, turnos, salas) é desenho de servidor Cloudflare (D1 + tempo real),
+com indexação de eventos pra marketplace global e ranking. Temporadas/cidades
+novas entram como coleções novas. Detalhes, custos e próximos passos:
+**[docs/ESCALA.md](docs/ESCALA.md)**. Publicação do contrato em 1 clique:
+`/admin`.
+
 ## Fase 2 (fora deste MVP)
 
-- Terrenos como **NFT ERC-721 na BNB Chain** (`contracts/src/LightDeFiLand.sol`
+- Terrenos como **NFT ERC-721 na BNB Chain** (`contracts/src/LightDeFiGame.sol`
   é o rascunho; falta auditoria, testes e definição de mint/lootbox).
 - **Queima real de LIGHT** ao evoluir, aluguel e energia em LIGHT on-chain.
 - **Marketplace** entre jogadores (comprar/vender terrenos NFT).

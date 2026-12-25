@@ -6,6 +6,7 @@ import {
   Wrench, BatteryCharging, Wallet, UserRound, CircleHelp, TrendingUp, Gem, Crown,
 } from "lucide-react";
 import { Board, Die, RARITY_STYLE } from "@/components/board";
+import { OnchainGame } from "@/components/onchain-game";
 import { NFT_ART, RARITY_FRAME } from "@/lib/nfts";
 import { shortAddress } from "@/lib/format";
 import {
@@ -36,7 +37,33 @@ function Confetti({ burst }: { burst: number }) {
 }
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
+type GameMode = "treino" | "onchain";
+function ModeTabs({ mode, onChange }: { mode: GameMode; onChange: (m: GameMode) => void }) {
+  const tab = (active: boolean) =>
+    `flex-1 rounded-full px-3 py-2.5 text-sm font-extrabold transition sm:text-base ${
+      active ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"
+    }`;
+  return (
+    <div className="mb-4" role="tablist" aria-label="Modo de jogo">
+      <div className="mx-auto flex max-w-xl gap-1 rounded-full border border-border bg-card p-1">
+        <button role="tab" aria-selected={mode === "treino"} onClick={() => onChange("treino")} className={tab(mode === "treino")}>
+          Treino grátis
+        </button>
+        <button role="tab" aria-selected={mode === "onchain"} onClick={() => onChange("onchain")} className={tab(mode === "onchain")}>
+          Jogar valendo LIGHT
+        </button>
+      </div>
+      <p className="mt-1.5 text-center text-xs text-muted-foreground">
+        {mode === "treino"
+          ? "Treino: créditos do jogo, sem valor e sem gastar nada."
+          : "Valendo LIGHT: terrenos NFT e LIGHT de verdade na BNB Chain — tem risco, sem promessa de retorno."}
+      </p>
+    </div>
+  );
+}
+
 export default function GamePage() {
+  const [mode, setMode] = useState<GameMode>("treino");
   const { address, isConnected } = useAccount();
   const [visitorId, setVisitorId] = useState<string | null>(null);
   const [state, setState] = useState<GameState | null>(null);
@@ -93,7 +120,14 @@ export default function GamePage() {
   const rank = useMemo(() => (state ? ranking(state) : []), [state]);
 
   if (!state) {
-    return <p className="py-16 text-center text-sm text-muted-foreground">Carregando o tabuleiro…</p>;
+    return (
+      <div className="pt-4">
+        <ModeTabs mode={mode} onChange={setMode} />
+        {mode === "onchain"
+          ? <OnchainGame />
+          : <p className="py-16 text-center text-sm text-muted-foreground">Carregando o tabuleiro…</p>}
+      </div>
+    );
   }
 
   const remaining = rollsRemaining(state);
@@ -177,6 +211,11 @@ export default function GamePage() {
 
   return (
     <div className="pt-4">
+      <ModeTabs mode={mode} onChange={setMode} />
+      {mode === "onchain" ? (
+        <OnchainGame />
+      ) : (
+      <>
       <Confetti burst={celebrate} />
       <section className="relative mb-4 overflow-hidden rounded-[28px] border border-amber-300/40 bg-[#171208] px-4 py-6 text-center text-amber-50 shadow-[0_20px_50px_-20px_rgba(217,119,6,.7)] sm:py-8">
         <span className="pointer-events-none absolute inset-0 opacity-30 [background:repeating-conic-gradient(from_0deg_at_50%_120%,rgba(251,191,36,.4)_0deg_5deg,transparent_5deg_12deg)]" />
@@ -186,7 +225,7 @@ export default function GamePage() {
           Light<span className="bg-gradient-to-r from-amber-300 to-yellow-500 bg-clip-text text-transparent">DeFi</span> Game
         </h1>
         <p className="relative mx-auto mt-2 max-w-xl text-sm text-amber-100/85 sm:text-base">
-          O tabuleiro solar: colecione os <strong className="text-amber-300">16 terrenos NFT</strong>, evolua casas em
+          O tabuleiro solar: colecione lotes das <strong className="text-amber-300">16 cidades NFT</strong>, evolua casas em
           mansões e prédios, cobre aluguel e vire um dos maiores produtores de energia limpa do Brasil.
         </p>
       </section>
@@ -204,9 +243,10 @@ export default function GamePage() {
         </button>
       </div>
       <p className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-        Saldo em <strong>LIGHT do jogo</strong> (créditos internos do MVP): não é o token LIGHT real, não tem
-        valor de mercado e não promete retorno. Evoluir “queima” créditos do jogo; na fase 2, terrenos viram
-        NFT e a queima é de LIGHT de verdade na BNB Chain.
+        <strong>Treino grátis:</strong> saldo em <strong>LIGHT do jogo</strong> (créditos de treino): não é o
+        token LIGHT real, não tem valor nenhum e não promete retorno. Evoluir “queima” só créditos do
+        treino. Pra jogar com os terrenos NFT e LIGHT de verdade, use a aba{" "}
+        <strong>“Jogar valendo LIGHT”</strong> (BNB Chain, com risco).
       </p>
 
       {/* placar */}
@@ -440,10 +480,10 @@ export default function GamePage() {
 
       {/* coleção NFT */}
       <section className="mt-6 rounded-3xl border border-amber-300/40 bg-[#171208] p-4 text-amber-50 sm:p-6">
-        <h2 className="mb-1 flex items-center gap-2 text-xl font-black"><Gem size={20} className="text-amber-300" /> Coleção NFT — 16 terrenos</h2>
+        <h2 className="mb-1 flex items-center gap-2 text-xl font-black"><Gem size={20} className="text-amber-300" /> Coleção NFT — 16 cidades, milhares de lotes</h2>
         <p className="mb-4 text-sm text-amber-100/80">
           Cada terreno é uma arte única da coleção LightDeFi. Moldura cinza = comum, azul = raro, roxa = épico,
-          dourada brilhante = lendário. Toque numa arte pra ver no tabuleiro. Na fase 2, viram NFT de verdade na BNB Chain.
+          dourada brilhante = lendário. Toque numa arte pra ver no tabuleiro. Na aba “Jogar valendo LIGHT”, são NFT de verdade na BNB Chain.
         </p>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {TILES.filter((t) => NFT_ART[t.id]).map((tile) => {
@@ -563,6 +603,8 @@ export default function GamePage() {
             )}
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );
