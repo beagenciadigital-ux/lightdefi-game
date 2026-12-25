@@ -1,18 +1,84 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { Header } from "@/components/header";
 
+const SITE = "https://game.lightdefi.org";
+const TITULO = "LightDeFi Game — tabuleiro solar NFT na BNB Chain";
+const DESCRICAO =
+  "Jogo de tabuleiro solar do Light DeFi: compre terrenos NFT, evolua casas em mansões e prédios, cobre aluguel, pague energia fotovoltaica e cumpra missões. Jogue grátis no treino ou valendo LIGHT de verdade na BNB Chain.";
+
+export const viewport: Viewport = {
+  themeColor: "#0a0a0c",
+};
+
 export const metadata: Metadata = {
-  title: "LightDeFi Game — tabuleiro solar: compre, evolua e produza energia limpa",
-  description:
-    "Jogo de tabuleiro estilo Banco Imobiliário do Light DeFi: terrenos com raridade, aluguel, evolução com queima de créditos do jogo, energia fotovoltaica, missões de serviço e patrocinadores. Saldo do jogo — não é o token LIGHT real.",
-  icons: { icon: "/logo-light.png", apple: "/logo-light.png" },
+  metadataBase: new URL(SITE),
+  title: TITULO,
+  description: DESCRICAO,
+  applicationName: "LightDeFi Game",
+  keywords: [
+    "LightDeFi", "LIGHT", "jogo NFT", "tabuleiro", "energia solar",
+    "BNB Chain", "terrenos NFT", "jogo blockchain", "Banco Imobiliário",
+  ],
+  alternates: { canonical: "/" },
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.png", type: "image/png", sizes: "512x512" },
+    ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   openGraph: {
-    title: "LightDeFi Game — tabuleiro solar",
-    description: "Compre terrenos, evolua casas em mansões e prédios, cobre aluguel e seja um dos maiores produtores de energia limpa.",
-    images: ["/logo-light.png"],
+    type: "website",
+    locale: "pt_BR",
+    url: SITE,
+    siteName: "LightDeFi Game",
+    title: TITULO,
+    description: DESCRICAO,
+    images: [
+      {
+        url: "/og-image.jpg",
+        width: 1200,
+        height: 630,
+        alt: "LightDeFi Game — tabuleiro solar NFT: cartas de terrenos solares e logo Light DeFi",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: TITULO,
+    description: DESCRICAO,
+    images: ["/og-image.jpg"],
+  },
+  robots: { index: true, follow: true },
+};
+
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  name: "LightDeFi Game",
+  url: SITE,
+  image: `${SITE}/og-image.jpg`,
+  description: DESCRICAO,
+  inLanguage: "pt-BR",
+  genre: ["Board game", "NFT game"],
+  gamePlatform: ["Web browser", "BNB Chain"],
+  applicationCategory: "Game",
+  operatingSystem: "Web",
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "BRL",
+    description: "Modo treino grátis, sem carteira e sem gastar nada.",
+  },
+  publisher: {
+    "@type": "Organization",
+    name: "Light DeFi",
+    url: "https://lightdefi.org",
+    logo: `${SITE}/logo-light.png`,
   },
 };
 
@@ -20,6 +86,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
       <body className="min-h-screen antialiased">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
+        />
         <Providers>
           <Header />
           <main className="mx-auto w-full max-w-6xl px-3 pb-10 sm:px-4">{children}</main>

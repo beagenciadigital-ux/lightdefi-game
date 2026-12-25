@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { Board, Die, RARITY_STYLE } from "@/components/board";
 import { OnchainGame } from "@/components/onchain-game";
+import { ShareButtons } from "@/components/share-buttons";
 import { NFT_ART, RARITY_FRAME } from "@/lib/nfts";
 import { shortAddress } from "@/lib/format";
 import {
@@ -212,6 +213,9 @@ export default function GamePage() {
   return (
     <div className="pt-4">
       <ModeTabs mode={mode} onChange={setMode} />
+      <div className="mb-4">
+        <ShareButtons />
+      </div>
       {mode === "onchain" ? (
         <OnchainGame />
       ) : (

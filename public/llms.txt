@@ -1,0 +1,22 @@
+# LightDeFi Game
+
+> Jogo de tabuleiro solar do projeto Light DeFi (token LIGHT, BEP-20 na BNB Chain). Compre terrenos NFT, evolua de terreno para casa, mansão e prédio, cobre aluguel, pague a conta de energia fotovoltaica e cumpra missões. Dá pra jogar grátis no modo treino, sem carteira e sem gastar nada.
+
+## Páginas
+
+- [Jogo](https://game.lightdefi.org/): tabuleiro jogável no navegador, celular e computador. Modo "Treino grátis" com créditos do jogo (sem valor) e modo "Jogar valendo LIGHT" com terrenos NFT e token LIGHT reais na BNB Chain.
+- [Site LightDeFi](https://lightdefi.org/): site oficial do projeto, tokenomics, whitepaper e auditoria CertiK.
+- [LightDex](https://dex.lightdefi.org/): exchange descentralizada do projeto para trocar LIGHT na BNB Chain.
+
+## Como funciona
+
+- Tabuleiro de 28 casas com 16 tipos de terreno NFT em raridades comum, raro, épico e lendário.
+- Dados diários limitados, com bônus por terrenos e nível; dados iguais dão jogada extra.
+- Terreno sem energia fotovoltaica paga não cobra aluguel.
+- Evoluir queima LIGHT; marketplace entre jogadores na BNB Chain.
+- Carteiras: MetaMask, Trust Wallet e Phantom, ou visitante grátis no treino.
+
+## Avisos
+
+- Créditos do treino não são o token LIGHT real e não têm valor.
+- Cripto envolve risco. Nada aqui é promessa de retorno nem recomendação de investimento.
